@@ -1,12 +1,12 @@
 //! Thin Commodore Super Denise (ECS) wrapper crate.
 //!
-//! This crate starts the ECS video path by wrapping `commodore-denise-ocs`.
+//! This crate starts the ECS video path by wrapping `emu198x-commodore-denise-ocs`.
 //! ECS-specific Denise behavior (e.g. ECS display-mode extensions) can be
 //! layered in here while preserving the current OCS rendering baseline.
 
 use std::ops::{Deref, DerefMut};
 
-pub use commodore_denise_ocs::DeniseOcs as InnerDeniseOcs;
+pub use emu198x_commodore_denise_ocs::DeniseOcs as InnerDeniseOcs;
 
 const BPLCON0_SHRES: u16 = 0x0040;
 const BPLCON0_BPLHWRM: u16 = 0x0020;
@@ -295,7 +295,7 @@ impl From<DeniseEcs> for InnerDeniseOcs {
 #[cfg(test)]
 mod tests {
     use super::{DeniseEcs, InnerDeniseOcs};
-    use commodore_denise_ocs::{PAL_RASTER_FB_HEIGHT, RASTER_FB_WIDTH};
+    use emu198x_commodore_denise_ocs::{PAL_RASTER_FB_HEIGHT, RASTER_FB_WIDTH};
 
     fn prime_lowres_baseline(denise: &mut InnerDeniseOcs) {
         denise.set_palette(0, 0x000);

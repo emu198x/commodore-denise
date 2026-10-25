@@ -1,6 +1,6 @@
 //! Cov-5c — AGA-only extension paths exposed by the Denise core.
 //!
-//! Even though the crate is named `commodore-denise-ocs`, the chip core
+//! Even though the crate is named `emu198x-commodore-denise-ocs`, the chip core
 //! includes paths that only fire when the outer chipset wrapper sets:
 //!
 //!   - `max_bitplanes > 6` (AGA 8-plane mode, BPLCON0 BPU=4 bits)
@@ -13,7 +13,7 @@
 //! they get tested. When a future ECS/AGA wrapper lands these tests act
 //! as regression coverage for the dormant paths.
 
-use commodore_denise_ocs::DeniseOcs;
+use emu198x_commodore_denise_ocs::DeniseOcs;
 
 #[test]
 fn num_bitplanes_aga_decodes_4_bit_bpu_via_max_bitplanes_8() {

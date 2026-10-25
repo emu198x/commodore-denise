@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.1.0
+
+### Added
+
+- First release under the `emu198x-commodore-denise-ecs` name. Until now the crate was
+  `commodore-denise-ecs`, versioned with the Emu198x suite and unpublished; the entries below are from that name.
+
 ### Added
 
 - Expose the live `BPLCON3.EXTBLKEN` selector through a read-only accessor

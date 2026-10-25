@@ -9,12 +9,12 @@
 //!   - cumulative shifting across two consecutive hires output calls
 //!   - the deferred-shift-load hook firing between hires source samples
 
-use commodore_denise_ocs::{DeniseOcs, DeniseSourcePixelDebug};
+use emu198x_commodore_denise_ocs::{DeniseOcs, DeniseSourcePixelDebug};
 
 fn invisible_output_pixel(
     denise: &mut DeniseOcs,
     beam_x: u32,
-) -> commodore_denise_ocs::DeniseOutputPixelDebug {
+) -> emu198x_commodore_denise_ocs::DeniseOutputPixelDebug {
     denise.output_pixel_with_beam(u32::MAX, u32::MAX, beam_x, 0)
 }
 

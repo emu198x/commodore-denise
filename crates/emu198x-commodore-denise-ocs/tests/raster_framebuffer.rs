@@ -7,7 +7,7 @@
 //!     `viewport.rs` (`pal_bounds` / `ntsc_bounds` / `scale_nearest` /
 //!     `to_display` / `pixel_aspect_ratio`).
 
-use commodore_denise_ocs::{
+use emu198x_commodore_denise_ocs::{
     DeniseOcs, NTSC_RASTER_FB_HEIGHT, PAL_RASTER_FB_HEIGHT, RASTER_FB_WIDTH, ViewportImage,
     ViewportPreset, pixel_aspect_ratio,
 };

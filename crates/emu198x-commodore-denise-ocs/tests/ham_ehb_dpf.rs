@@ -16,7 +16,7 @@
 //!
 //! Covers task #152 from knowledge/amiga/denise-ocs-porting-gap-list.md.
 
-use commodore_denise_ocs::DeniseOcs;
+use emu198x_commodore_denise_ocs::DeniseOcs;
 
 fn configure_6_plane(d: &mut DeniseOcs) {
     // BPU=6, LORES, no DBLPF, no HOMOD. EHB is the default behaviour

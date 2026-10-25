@@ -20,7 +20,7 @@
 //! Sprite+collision behaviour belongs to task #153.
 //! HAM/EHB/DPF colour-resolve belongs to task #152.
 
-use commodore_denise_ocs::DeniseOcs;
+use emu198x_commodore_denise_ocs::DeniseOcs;
 
 #[test]
 fn lores_emits_one_source_pixel_per_output_call() {

@@ -8,7 +8,7 @@
 //! `queue_shift_load_from_bpl1dat` → `apply_pending_shift_load_if_due`
 //! pipeline that the dispatcher kicks off when BPL1DAT is written.
 
-use commodore_denise_ocs::DeniseOcs;
+use emu198x_commodore_denise_ocs::DeniseOcs;
 
 #[test]
 fn write_word_routes_bplcon0_bplcon1_bplcon2_clxcon() {

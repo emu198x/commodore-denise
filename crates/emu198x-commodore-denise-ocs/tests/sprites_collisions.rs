@@ -20,7 +20,7 @@
 //!
 //! Archive encodes this via `write_sprite_pos` / `write_sprite_ctl`.
 
-use commodore_denise_ocs::DeniseOcs;
+use emu198x_commodore_denise_ocs::DeniseOcs;
 
 fn encode_sprite_pos_ctl(hstart: u16, vstart: u16, vstop: u16) -> (u16, u16) {
     let pos = ((vstart & 0x00FF) << 8) | ((hstart >> 1) & 0x00FF);
