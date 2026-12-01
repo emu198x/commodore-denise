@@ -1505,3 +1505,23 @@ fn every_sprite_datb_write_lands_through_write_word() {
         );
     }
 }
+
+#[test]
+fn writes_to_a_colour_or_sprite_denise_has_not_got_are_ignored() {
+    let mut denise = DeniseOcs::new();
+    // Colour registers stop at COLOR31; sprites at 7.
+    denise.set_palette(32, 0x0FFF);
+    denise.write_sprite_pos(8, 0x634E);
+    denise.write_sprite_ctl(8, 0x7300);
+    denise.write_sprite_data_wide(8, u64::MAX);
+    denise.write_sprite_datb_wide(8, u64::MAX);
+
+    let fresh = DeniseOcs::new();
+    assert_eq!(denise.palette, fresh.palette);
+    assert_eq!(denise.spr_pos, fresh.spr_pos);
+    assert_eq!(denise.spr_ctl, fresh.spr_ctl);
+    assert_eq!(denise.spr_data, fresh.spr_data);
+    assert_eq!(denise.spr_datb, fresh.spr_datb);
+    // A control write disarms its sprite; one past the end disarms none.
+    assert_eq!(denise.spr_armed, fresh.spr_armed);
+}
