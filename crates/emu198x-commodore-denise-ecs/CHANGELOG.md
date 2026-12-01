@@ -7,10 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-01
+
 ### Added
 
 - `DeniseChip` for `DeniseEcs`, moved here from the Amiga family's glue
   crate now that the trait belongs to `emu198x-commodore-denise-ocs`.
+
+### Changed
+
+- Released from its own repository, [emu198x/commodore-denise](https://github.com/emu198x/commodore-denise), with its history.
 
 ## 0.1.0
 

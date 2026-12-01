@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-01
+
+### Changed
+
+- Released from its own repository, [emu198x/commodore-denise](https://github.com/emu198x/commodore-denise), with its history. No change to the code since 0.1.1, which was never published to crates.io; this is the first release to carry it.
+
 ## [0.1.1] - 2026-11-30
 
 ### Changed
