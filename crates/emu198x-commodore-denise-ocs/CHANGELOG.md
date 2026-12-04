@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ocs-v0.1.3...emu198x-commodore-denise-ocs-v0.1.4) - 2026-12-04
+
+### Fixed
+
+- keep AGA's dual-playfield index when HAM is also set
+- decode HAM when dual playfield is also set
+
 ## [0.1.3] - 2026-12-01
 
 ### Changed
