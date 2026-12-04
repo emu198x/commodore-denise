@@ -118,6 +118,16 @@ impl DeniseChip for DeniseEcs {
     fn peek_clxdat(&self) -> u16 {
         self.as_inner().peek_clxdat()
     }
+    /// BPLCON3 BRDRBLNK: "'border area' is blanked instead of color(0)",
+    /// and only while ENBPLCN3 (ECSENA, BPLCON0 bit 0) is set (IC spec for
+    /// the DENISE, Commodore P/N 252126-01, BPLCON3 and BPLCON0 bit tables).
+    /// The border is wherever the playfield is not shown: outside the
+    /// display window, or before the line's first BPL1DAT. Without this
+    /// override ECS fell back to the OCS default and never blanked (#2500).
+    fn border_blanking_for_output(&self, playfield_visible_gate: bool) -> bool {
+        self.border_blank_enabled()
+            && (!playfield_visible_gate || !self.as_inner().sprite_bpl1dat_enabled())
+    }
 }
 
 #[cfg(test)]
@@ -138,6 +148,34 @@ mod tests {
             ecs.horizontal_diw_comparator_phase(),
             HorizontalDiwComparatorPhase::BeforeOutput,
         );
+    }
+
+    #[test]
+    fn brdrblnk_blanks_the_border_only_with_ecsena() {
+        for ecsena in [false, true] {
+            for brdrblnk in [false, true] {
+                for bpl1dat in [false, true] {
+                    for in_window in [false, true] {
+                        let mut denise = DeniseEcs::new();
+                        denise.as_inner_mut().bplcon0 = 0x1000 | u16::from(ecsena);
+                        DeniseChip::write_word(
+                            &mut denise,
+                            0x0106,
+                            if brdrblnk { 0x0020 } else { 0 },
+                        );
+                        if bpl1dat {
+                            denise.as_inner_mut().enable_sprites_from_bpl1dat();
+                        }
+                        let expected = ecsena && brdrblnk && (!in_window || !bpl1dat);
+                        assert_eq!(
+                            DeniseChip::border_blanking_for_output(&denise, in_window),
+                            expected,
+                            "ECSENA={ecsena} BRDRBLNK={brdrblnk} BPL1DAT={bpl1dat} window={in_window}",
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
