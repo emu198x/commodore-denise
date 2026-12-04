@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-aga-v0.1.2...emu198x-commodore-denise-aga-v0.1.3) - 2026-12-04
+
+### Fixed
+
+- the ECS border-control enable is read from BPLCON0, not BPLCON3, through emu198x-commodore-denise-ecs 0.1.2, which this crate wraps
+
+
 ## [0.1.2] - 2026-12-01
 
 ### Changed
