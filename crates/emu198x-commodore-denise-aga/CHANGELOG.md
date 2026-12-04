@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-aga-v0.1.4...emu198x-commodore-denise-aga-v0.1.5) - 2026-12-04
+
+### Changed
+
+- builds on emu198x-commodore-denise-ocs 0.1.4; the HAM-with-dual-playfield rule applies to OCS and ECS only, so AGA output does not change
+
+
 ## [0.1.4](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-aga-v0.1.3...emu198x-commodore-denise-aga-v0.1.4) - 2026-12-04
 
 ### Changed
