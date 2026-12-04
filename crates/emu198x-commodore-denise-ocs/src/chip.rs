@@ -1158,9 +1158,11 @@ impl DeniseOcs {
         // vAmigaTS block3 (BPLCON0 HAM|DPF, BPU 5-7, known plane data and
         // palette) fixes this pixel by pixel, and the A500 photos of block3
         // and dualpf1 show it. The Lisa logic, an AGA chip, shows the HAM
-        // enable has no DBLPF input (prio sheet).
+        // enable has no DBLPF input (prio sheet). OCS and ECS only: AGA
+        // composes through this function too but decodes HAM in its own
+        // resolver, and no A1200 evidence has been read for this case yet.
         let ham = (self.bplcon0 & 0x0800) != 0;
-        if dual_playfield && ham && self.num_bitplanes() >= 5 {
+        if self.max_bitplanes <= 6 && dual_playfield && ham && self.num_bitplanes() >= 5 {
             let control = raw_color_idx & 0x30;
             pf.visible_color_idx = control | (pf.visible_color_idx & 0x0F);
         }
@@ -2113,6 +2115,17 @@ mod tests {
     //! files.
 
     use super::*;
+
+    #[test]
+    fn aga_keeps_the_dual_playfield_index_with_ham_set() {
+        // AGA composes through compose_playfield_pixel but decodes HAM in its
+        // own resolver; the OCS/ECS HAM-with-DPF rule must not reach it.
+        let mut denise = DeniseOcs::new();
+        denise.max_bitplanes = 8;
+        denise.bplcon0 = 0x6C00; // six planes, HAM and DBLPF
+        let pixel = denise.compose_playfield_pixel(0b01_0101, 7, 0, 8);
+        assert_eq!(pixel.visible_color_idx, 7);
+    }
 
     #[test]
     fn ham_still_decodes_in_dual_playfield() {
