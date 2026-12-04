@@ -1152,6 +1152,19 @@ impl DeniseOcs {
             }
         };
 
+        // HAM still decodes in dual playfield (emu198x/emu198x#2503). The
+        // control bits come from raw planes 5 and 6; the four-bit value, for
+        // a plain lookup and for a modify alike, is the dual-playfield index.
+        // vAmigaTS block3 (BPLCON0 HAM|DPF, BPU 5-7, known plane data and
+        // palette) fixes this pixel by pixel, and the A500 photos of block3
+        // and dualpf1 show it. The Lisa logic, an AGA chip, shows the HAM
+        // enable has no DBLPF input (prio sheet).
+        let ham = (self.bplcon0 & 0x0800) != 0;
+        if dual_playfield && ham && self.num_bitplanes() >= 5 {
+            let control = raw_color_idx & 0x30;
+            pf.visible_color_idx = control | (pf.visible_color_idx & 0x0F);
+        }
+
         // BPLCON4 BPLAM (bits 15-8): XOR the playfield colour index just
         // before the palette lookup, matching WinUAE
         // (`pix ^ bplcon4_denise_xor_val`). AGA-only — BPLAM is 0 in the
@@ -1450,8 +1463,10 @@ impl DeniseOcs {
         let dual_playfield = (self.bplcon0 & 0x0400) != 0;
         let num_planes = self.num_bitplanes();
 
-        if ham && !dual_playfield && num_planes >= 5 {
-            // HAM mode: 6-bit value, top 2 bits = control
+        if ham && num_planes >= 5 {
+            // HAM mode: 6-bit value, top 2 bits = control. In dual
+            // playfield, compose_playfield_pixel has already put the
+            // dual-playfield index in the low bits for a plain lookup.
             let control = (color_idx >> 4) & 0x03;
             let data = u16::from(color_idx & 0x0F);
             let rgb = match control {
@@ -2098,6 +2113,34 @@ mod tests {
     //! files.
 
     use super::*;
+
+    #[test]
+    fn ham_still_decodes_in_dual_playfield() {
+        // BPLCON0: six planes, HAM and DBLPF (emu198x/emu198x#2503).
+        let mut denise = DeniseOcs::new();
+        denise.bplcon0 = 0x6C00;
+        denise.set_palette(3, 0x0123);
+        denise.set_palette(7, 0x0F0F);
+        denise.begin_beam_line();
+
+        // Planes 1 and 3: playfield 1 code 3, HAM control 00. A plain
+        // lookup uses the dual-playfield index.
+        let lookup = denise.compose_playfield_pixel(0b00_0101, 3, 0, 8);
+        assert_eq!(
+            denise.resolve_color_rgb12(lookup.visible_color_idx as u8),
+            0x0123
+        );
+
+        // Add plane 5: playfield 1 code 7 and HAM control 01. Blue is
+        // modified with the dual-playfield index 7, not raw planes 1-4 (0101)
+        // and not a lookup of palette entry 7. vAmigaTS block3 on an A500
+        // shows this (emu198x/emu198x#2503).
+        let modify = denise.compose_playfield_pixel(0b01_0101, 7, 0, 8);
+        assert_eq!(
+            denise.resolve_color_rgb12(modify.visible_color_idx as u8),
+            0x0127
+        );
+    }
 
     #[test]
     fn the_last_pair_that_armed_a_sprite_outlives_the_terminator() {
