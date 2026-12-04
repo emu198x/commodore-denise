@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "emu198x-commodore-denise-aga"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "emu198x-commodore-denise-ecs",
  "emu198x-commodore-denise-ocs",
@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-commodore-denise-ecs"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "emu198x-commodore-denise-ocs",
  "serde",
