@@ -16,7 +16,11 @@ const BPLCON0_SPRHWRM: u16 = 0x0010;
 const BPLCON3_BRDRBLNK: u16 = 0x0020;
 const BPLCON3_BRDNTRAN: u16 = 0x0010;
 const BPLCON2_KILLEHB: u16 = 0x0200;
-const BPLCON3_ENBPLCN3: u16 = 0x0001;
+/// BPLCON0 bit 0, ENBPLCN3 in the 3rd-edition Hardware Reference Manual and
+/// ECSENA in the A3000 system specification. While it is low the BPLCON3
+/// border and blanking bits act at their defaults.
+const BPLCON0_ECSENA: u16 = 0x0001;
+const BPLCON3_EXTBLKEN: u16 = 0x0001;
 
 /// Display-side ECS programmable-blanking selector levels.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -129,8 +133,8 @@ impl DeniseEcs {
     #[must_use]
     pub const fn raw_output_selectors(&self) -> DeniseEcsOutputSelectors {
         DeniseEcsOutputSelectors {
-            ecsena_enabled: self.inner.bplcon0 & 0x0001 != 0,
-            extblken_enabled: self.bplcon3 & BPLCON3_ENBPLCN3 != 0,
+            ecsena_enabled: self.inner.bplcon0 & BPLCON0_ECSENA != 0,
+            extblken_enabled: self.bplcon3 & BPLCON3_EXTBLKEN != 0,
         }
     }
 
@@ -216,16 +220,19 @@ impl DeniseEcs {
         (self.inner.bplcon0 & BPLCON0_SPRHWRM) != 0
     }
 
-    /// Whether the ECS enhanced BPLCON3 register is enabled.
+    /// Whether BPLCON0.ECSENA lets the BPLCON3 border bits act.
+    ///
+    /// "A low in ECSENA forces the bits BRDRBLNK, BRDNTRAN, ZDCLKEN, EXTBLKEN,
+    /// and BRDRSPRT to their default states" (A3000 system specification).
     #[must_use]
     pub const fn bplcon3_extensions_enabled(&self) -> bool {
-        (self.bplcon3 & BPLCON3_ENBPLCN3) != 0
+        (self.inner.bplcon0 & BPLCON0_ECSENA) != 0
     }
 
     /// Whether BPLCON3.EXTBLKEN selects external programmable blanking.
     #[must_use]
     pub const fn extblken_enabled(&self) -> bool {
-        (self.bplcon3 & BPLCON3_ENBPLCN3) != 0
+        (self.bplcon3 & BPLCON3_EXTBLKEN) != 0
     }
 
     /// Whether ECS requests a blanked border for genlock overlay.
@@ -580,18 +587,21 @@ mod tests {
     }
 
     #[test]
-    fn border_flags_require_enbplcn3_and_blanking_takes_precedence() {
+    fn border_flags_require_ecsena_and_blanking_takes_precedence() {
         let mut denise = DeniseEcs::new();
 
-        denise.bplcon3 = 0x0030;
+        // BPLCON3 bit 0 is EXTBLKEN, not the enable: with BPLCON0.ECSENA
+        // clear, nothing acts (emu198x/emu198x#2500).
+        denise.bplcon3 = 0x0031;
         assert!(!denise.border_blank_enabled());
         assert!(!denise.border_opaque_enabled());
 
-        denise.bplcon3 = 0x0011;
+        denise.bplcon0 = 0x0001;
+        denise.bplcon3 = 0x0010;
         assert!(!denise.border_blank_enabled());
         assert!(denise.border_opaque_enabled());
 
-        denise.bplcon3 = 0x0031;
+        denise.bplcon3 = 0x0030;
         assert!(denise.border_blank_enabled());
         assert!(!denise.border_opaque_enabled());
     }
