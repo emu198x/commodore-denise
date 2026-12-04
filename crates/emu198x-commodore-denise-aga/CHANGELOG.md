@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-aga-v0.1.3...emu198x-commodore-denise-aga-v0.1.4) - 2026-12-04
+
+### Changed
+
+- Builds on emu198x-commodore-denise-ecs 0.1.3, which now blanks the ECS border for BPLCON3 BRDRBLNK. Lisa keeps its own border blanking, so AGA output does not change.
+
+
 ## [0.1.3](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-aga-v0.1.2...emu198x-commodore-denise-aga-v0.1.3) - 2026-12-04
 
 ### Fixed
