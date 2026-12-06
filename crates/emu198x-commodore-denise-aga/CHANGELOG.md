@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-aga-v0.1.5...emu198x-commodore-denise-aga-v0.1.6) - 2026-12-06
+
+### Changed
+
+- Update the shared Denise OCS and ECS crates to 0.1.5. Lisa retains its super-hires mode.
+
 ## [0.1.5](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-aga-v0.1.4...emu198x-commodore-denise-aga-v0.1.5) - 2026-12-04
 
 ### Changed
