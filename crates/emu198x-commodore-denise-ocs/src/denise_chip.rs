@@ -382,7 +382,7 @@ impl DeniseChip for DeniseOcs {
         self.bplcon0
     }
     fn set_bplcon0(&mut self, v: u16) {
-        self.bplcon0 = v;
+        self.write_bplcon0(v);
     }
     fn set_interlace_active(&mut self, v: bool) {
         self.interlace_active = v;
