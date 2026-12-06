@@ -116,15 +116,11 @@ impl DeniseEcs {
         0xFFFC
     }
 
-    /// CPU / copper write to a Denise-owned custom register. Catches
-    /// the ECS-only `BPLCON3` ($106) into ECS storage and delegates
-    /// everything else to the wrapped OCS chip.
+    /// CPU / copper write to a Denise-owned custom register.
     pub fn write_word(&mut self, offset: u16, val: u16) {
-        const BPLCON3: u16 = 0x0106;
         match offset {
-            BPLCON3 => {
-                self.bplcon3 = val;
-            }
+            0x0100 => self.inner.bplcon0 = val, // ECS decodes SHRES.
+            0x0106 => self.bplcon3 = val,
             _ => self.inner.write_word(offset, val),
         }
     }
@@ -613,7 +609,7 @@ mod tests {
         denise.set_palette(1, 0x00F);
         denise.set_palette(2, 0x0F0);
         denise.set_palette(3, 0xF00);
-        denise.bplcon0 = 0x2040; // 2 bitplanes + SHRES
+        denise.write_word(0x0100, 0x2040); // 2 bitplanes + SHRES
         denise.begin_beam_line();
         denise.bpl_data[0] = 0b1010_0000_0000_0000;
         denise.bpl_data[1] = 0b1100_0000_0000_0000;

@@ -256,3 +256,27 @@ fn write_word_sprite_odd_offsets_within_range_are_ignored() {
     assert_eq!(d.spr_pos[0], 0);
     assert_eq!(d.spr_ctl[0], 0);
 }
+
+#[test]
+fn ocs_bplcon0_bit_six_does_not_change_pixel_width() {
+    use emu198x_commodore_denise_ocs::DeniseChip;
+
+    let render = |mut denise: DeniseOcs| {
+        denise.begin_beam_line();
+        denise.load_bitplane(0, 0xaaaa);
+        denise.trigger_shift_load();
+        let pixel = denise.output_pixel_with_beam(0, 0, 0, 0);
+        (pixel.source_pixels_per_fb_pixel, pixel.quad_color_idx)
+    };
+    for (mode, samples) in [(0x1000, (1, [1; 4])), (0x9000, (2, [1, 0, 0, 0]))] {
+        for value in [mode, mode | 0x40] {
+            let mut register = DeniseOcs::new();
+            register.write_word(0x100, value);
+            assert_eq!(render(register), samples, "BPLCON0 write {value:#06x}");
+
+            let mut mirrored = DeniseOcs::new();
+            mirrored.sync_bplcon0_input(value);
+            assert_eq!(render(mirrored), samples, "BPLCON0 mirror {value:#06x}");
+        }
+    }
+}

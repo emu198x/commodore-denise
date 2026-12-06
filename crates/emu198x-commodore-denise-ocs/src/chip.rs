@@ -346,7 +346,7 @@ impl DeniseOcs {
                 // a base-register write disables the AGA extension.
                 self.clxcon2 = 0;
             }
-            0x100 => self.bplcon0 = val,
+            0x100 => self.write_bplcon0(val),
             0x102 => {
                 self.bplcon1 = val;
                 self.bitplane_scroll_selector = val;
@@ -382,6 +382,11 @@ impl DeniseOcs {
             }
             _ => {}
         }
+    }
+
+    pub(crate) fn write_bplcon0(&mut self, value: u16) {
+        // Bit 6 is unused on the 8362. SHRES was added in Super Denise.
+        self.bplcon0 = value & !0x0040;
     }
 
     /// Convert 12-bit RGB (Amiga OCS) to 24-bit RGB (0x00RRGGBB).
