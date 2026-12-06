@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ecs-v0.1.4...emu198x-commodore-denise-ecs-v0.1.5) - 2026-12-06
+
+### Fixed
+
+- *(denise)* ignore the super-hires bit on OCS
+
 ## [0.1.4](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ecs-v0.1.3...emu198x-commodore-denise-ecs-v0.1.4) - 2026-12-04
 
 ### Fixed
