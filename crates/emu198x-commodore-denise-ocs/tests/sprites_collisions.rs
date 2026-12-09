@@ -410,13 +410,13 @@ fn attached_pair_produces_4_bit_colour_from_combined_codes() {
 }
 
 #[test]
-fn sprite_vs_pf1_priority_via_bplcon2_pf1p_field() {
-    // BPLCON2 bits 2:0 = PF1P (sprite group threshold for PF1).
-    // Archive rule: a sprite group wins over PF1 only if
-    // `sprite_group < PF1P`. So PF1P=1 -> only group 0 wins;
-    // PF1P=0 -> no sprite wins over PF1.
+fn single_playfield_sprite_priority_uses_bplcon2_pf2p_field() {
+    // "PF2P2 - PF2P0, bits 5-3, are the priority bits for normal
+    // (non-dual) playfields" (HRM 1989, Table 7-1 note; emu198x#2501).
+    // A sprite group wins over the playfield only if
+    // `sprite_group < PF2P`, and PF1P has no effect.
     //
-    // Set up PF1 at the same beam as sprite 0 and flip PF1P.
+    // Set up a single playfield at the same beam as sprite 0.
     let build = || {
         let mut d = DeniseOcs::new();
         d.bplcon0 = 0x1000;
@@ -435,19 +435,27 @@ fn sprite_vs_pf1_priority_via_bplcon2_pf1p_field() {
     };
 
     let mut d = build();
-    d.bplcon2 = 0x0000; // PF1P = 0 -> no sprite in front of PF1
+    d.bplcon2 = 0x0000; // PF2P = 0 -> no sprite in front
     assert_eq!(
         d.output_pixel_color(1, 5),
         DeniseOcs::rgb12_to_argb32(0x00F),
-        "PF1P=0 -> PF1 wins over sprite group 0"
+        "PF2P=0 -> playfield wins over sprite group 0"
     );
 
     let mut d = build();
-    d.bplcon2 = 0x0001; // PF1P = 1 -> sprite group 0 wins over PF1
+    d.bplcon2 = 0x0008; // PF2P = 1 -> sprite group 0 wins
     assert_eq!(
         d.output_pixel_color(1, 5),
         DeniseOcs::rgb12_to_argb32(0xF00),
-        "PF1P=1 -> sprite group 0 in front of PF1"
+        "PF2P=1 -> sprite group 0 in front of the playfield"
+    );
+
+    let mut d = build();
+    d.bplcon2 = 0x0001; // PF1P = 1, PF2P = 0
+    assert_eq!(
+        d.output_pixel_color(1, 5),
+        DeniseOcs::rgb12_to_argb32(0x00F),
+        "PF1P does not place sprites in front of a single playfield"
     );
 }
 
@@ -571,7 +579,7 @@ fn sprite_pixel_overrides_bitplane_pixel() {
     denise.set_palette(0, 0x000);
     denise.set_palette(1, 0x00F);
     denise.set_palette(17, 0xF00); // sprite 0/1 pair, color 1
-    denise.bplcon2 = 0x0001; // PF1P=1 => sprite group 0 in front of PF1
+    denise.bplcon2 = 0x0008; // PF2P=1 => sprite group 0 in front of the playfield
 
     denise.bpl_shift[0] = 0x8000; // playfield color index 1
     denise.shift_count = 1;
@@ -1109,13 +1117,13 @@ fn bplcon2_pf1_priority_can_hide_sprite_group_0() {
 }
 
 #[test]
-fn bplcon2_pf1_priority_can_place_sprite_group_0_in_front() {
+fn bplcon2_pf2p_can_place_sprite_group_0_in_front_of_single_playfield() {
     let mut denise = DeniseOcs::new();
     enable_sprites_for_direct_fixture(&mut denise);
     denise.set_palette(0, 0x000);
     denise.set_palette(1, 0x00F); // playfield color
     denise.set_palette(17, 0xF00); // sprite 0 color
-    denise.bplcon2 = 0x0001; // PF1P = 1 => SP01 in front of PF1
+    denise.bplcon2 = 0x0008; // PF2P = 1 => SP01 in front of the playfield
 
     denise.bpl_shift[0] = 0x8000; // playfield color index 1
     denise.shift_count = 1;
@@ -1129,7 +1137,7 @@ fn bplcon2_pf1_priority_can_place_sprite_group_0_in_front() {
     assert_eq!(
         denise.output_pixel_color(20, 7),
         DeniseOcs::rgb12_to_argb32(0xF00),
-        "PF1 priority should allow sprite 0 in front when PF1P=1"
+        "PF2P=1 should put sprite 0 in front of a single playfield"
     );
 }
 
@@ -1199,7 +1207,7 @@ fn bplcon4_banked_sprite_keeps_playfield_and_sprite_provenance_separate() {
 fn output_pixel_color_sprite_bypasses_ham_and_advances_hidden_playfield() {
     let mut denise = DeniseOcs::new();
     denise.bplcon0 = 0x6800; // six planes, HAM
-    denise.bplcon2 = 0x0001; // sprite group 0 in front of PF1
+    denise.bplcon2 = 0x0008; // PF2P=1: sprite group 0 in front of the playfield
     denise.set_palette(0, 0x123);
     denise.set_palette(17, 0xF00);
     denise.begin_beam_line();
