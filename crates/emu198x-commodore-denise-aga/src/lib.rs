@@ -1214,7 +1214,7 @@ mod tests {
     fn fractional_window_gates_playfield_sprite_and_xor_per_sample() {
         let mut denise = DeniseAga::new();
         denise.set_bplcon0(0x1000);
-        denise.write_word(0x104, 4); // sprite group zero in front of playfield
+        denise.write_word(0x104, 4 << 3); // PF2P=4: sprite group zero in front of playfield
         denise.begin_beam_line();
         denise.load_bitplane(0, 0xFFFF);
         denise.write_sprite_pos(0, 0);

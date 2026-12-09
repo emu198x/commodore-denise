@@ -1115,10 +1115,14 @@ impl DeniseOcs {
     ) -> PlayfieldPixel {
         let dual_playfield = (self.bplcon0 & 0x0400) != 0; // DBLPF
         let mut pf = if !dual_playfield {
+            // A single playfield takes its place among the sprites from
+            // PF2P, not PF1P: "PF2P2 - PF2P0, bits 5-3, are the priority
+            // bits for normal (non-dual) playfields" (Amiga Hardware
+            // Reference Manual, 1989, Table 7-1 note; emu198x/emu198x#2501).
             PlayfieldPixel {
                 visible_color_idx: raw_color_idx,
                 front_playfield: if raw_color_idx != 0 {
-                    Some(PlayfieldId::Pf1)
+                    Some(PlayfieldId::Pf2)
                 } else {
                     None
                 },
