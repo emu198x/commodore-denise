@@ -1171,7 +1171,39 @@ impl DeniseOcs {
         // composes through this function too but decodes HAM in its own
         // resolver, and no A1200 evidence has been read for this case yet.
         let ham = (self.bplcon0 & 0x0800) != 0;
-        if self.max_bitplanes <= 6 && dual_playfield && ham && self.num_bitplanes() >= 5 {
+        let ham_active = ham && self.num_bitplanes() >= 5;
+
+        // Priority codes 5-7 are invalid (HRM Table 7-2 lists 0-4) and
+        // remove playfield pixels (emu198x/emu198x#2502). A single playfield
+        // with PF2P above 4 drops planes 1-4 wherever plane 5 is set. In dual
+        // playfield, a playfield whose code is above 4 draws colour 0 where
+        // it is in front, still covering the playfield behind it. No manual
+        // describes this; the vAmigaTS A500 photos show it (invprio0,
+        // invprio3, sprites5, dualpf9), and the umbrella's
+        // 2026-vamigats-hardware-observations.md records them. A single
+        // playfield in HAM keeps its pixels; in HAM with dual playfield the
+        // invalid playfield's index still drops to 0 and HAM modifies from
+        // there (invprio3). OCS and ECS only: no A1200 evidence has been read.
+        if self.max_bitplanes <= 6 {
+            let pf1p = self.bplcon2 & 0x0007;
+            let pf2p = (self.bplcon2 >> 3) & 0x0007;
+            if !dual_playfield {
+                if !ham_active && pf2p > 4 && raw_color_idx & 0x10 != 0 {
+                    pf.visible_color_idx = raw_color_idx & 0x30;
+                }
+            } else {
+                let invalid = match pf.front_playfield {
+                    Some(PlayfieldId::Pf1) => pf1p > 4,
+                    Some(PlayfieldId::Pf2) => pf2p > 4,
+                    None => false,
+                };
+                if invalid {
+                    pf.visible_color_idx = 0;
+                }
+            }
+        }
+
+        if self.max_bitplanes <= 6 && dual_playfield && ham_active {
             let control = raw_color_idx & 0x30;
             pf.visible_color_idx = control | (pf.visible_color_idx & 0x0F);
         }
@@ -2335,5 +2367,71 @@ mod tests {
         // After line start, prev should be COLOR00
         let rgb = denise.resolve_color_rgb12(0x10); // control=01, data=0 → modify blue to 0
         assert_eq!(rgb, 0x120); // 0x123 with blue=0
+    }
+
+    // Priority codes 5-7 (emu198x/emu198x#2502). Each case below is one the
+    // vAmigaTS A500 photos show: invprio0 (single playfield), invprio3 (HAM
+    // with dual playfield) and dualpf9 (dual playfield).
+
+    #[test]
+    fn invalid_pf2p_drops_planes_1_to_4_where_plane_5_is_set() {
+        let mut denise = DeniseOcs::new();
+        denise.bplcon0 = 0x5200; // five planes
+        denise.bplcon2 = 0x0038; // PF2P 7
+        let idx = |d: &DeniseOcs, raw| d.compose_playfield_pixel(raw, 0, 0, 8).visible_color_idx;
+        assert_eq!(idx(&denise, 0b1_0011), 0b1_0000);
+        assert_eq!(idx(&denise, 0b0_0011), 0b0_0011);
+
+        denise.bplcon2 = 0x0020; // PF2P 4 is valid
+        assert_eq!(idx(&denise, 0b1_0011), 0b1_0011);
+
+        denise.bplcon2 = 0x0007; // PF1P 7 does not apply to a single playfield
+        assert_eq!(idx(&denise, 0b1_0011), 0b1_0011);
+    }
+
+    #[test]
+    fn invalid_pf2p_keeps_a_ham_single_playfield() {
+        let mut denise = DeniseOcs::new();
+        denise.bplcon0 = 0x6A00; // six planes, HAM
+        denise.bplcon2 = 0x0038; // PF2P 7
+        let pixel = denise.compose_playfield_pixel(0b01_0011, 0, 0, 8);
+        assert_eq!(pixel.visible_color_idx, 0b01_0011);
+    }
+
+    #[test]
+    fn invalid_dual_playfield_priority_draws_colour_0_where_that_playfield_is_in_front() {
+        let mut denise = DeniseOcs::new();
+        denise.bplcon0 = 0x4600; // four planes, DBLPF
+        // Playfield 1 code 1 (plane 1), playfield 2 code 2 (plane 4).
+        let both = 0b1001;
+        let pf2_only = 0b1000;
+
+        denise.bplcon2 = 0x0005; // PF1P 5, playfield 1 in front
+        let pixel = denise.compose_playfield_pixel(both, 1, 2, 8);
+        assert_eq!(
+            pixel.visible_color_idx, 0,
+            "playfield 1 covers playfield 2 with colour 0"
+        );
+        assert_eq!(pixel.front_playfield, Some(PlayfieldId::Pf1));
+        let pixel = denise.compose_playfield_pixel(pf2_only, 0, 2, 8);
+        assert_eq!(pixel.visible_color_idx, 10, "playfield 2 is still drawn");
+
+        denise.bplcon2 = 0x0028; // PF2P 5
+        let pixel = denise.compose_playfield_pixel(pf2_only, 0, 2, 8);
+        assert_eq!(pixel.visible_color_idx, 0);
+        let pixel = denise.compose_playfield_pixel(both, 1, 2, 8);
+        assert_eq!(
+            pixel.visible_color_idx, 1,
+            "playfield 1 in front is still drawn"
+        );
+    }
+
+    #[test]
+    fn invalid_dual_playfield_priority_keeps_the_ham_control_bits() {
+        let mut denise = DeniseOcs::new();
+        denise.bplcon0 = 0x6C00; // six planes, HAM and DBLPF
+        denise.bplcon2 = 0x0005; // PF1P 5
+        let pixel = denise.compose_playfield_pixel(0b01_0101, 7, 0, 8);
+        assert_eq!(pixel.visible_color_idx, 0b01_0000);
     }
 }
