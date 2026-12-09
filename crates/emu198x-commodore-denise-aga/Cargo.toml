@@ -6,7 +6,7 @@ edition.workspace = true
 # published crate whose version communicates *its* changes to consumers, so it
 # bumps when it changes rather than on every Emu198x suite release. Started at
 # 0.1.0 when it took the emu198x- prefix to publish.
-version = "0.1.6"
+version = "0.1.7"
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
@@ -14,8 +14,8 @@ keywords = ["lisa", "amiga", "aga", "video", "emulator"]
 categories = ["emulators"]
 
 [dependencies]
-emu198x-commodore-denise-ecs = { path = "../emu198x-commodore-denise-ecs", version = "0.1.5" }
-emu198x-commodore-denise-ocs = { path = "../emu198x-commodore-denise-ocs", version = "0.1.5" }
+emu198x-commodore-denise-ecs = { path = "../emu198x-commodore-denise-ecs", version = "0.1.6" }
+emu198x-commodore-denise-ocs = { path = "../emu198x-commodore-denise-ocs", version = "0.1.6" }
 serde = { workspace = true }
 
 [lints]

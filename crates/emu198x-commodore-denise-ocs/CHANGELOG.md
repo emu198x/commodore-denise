@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ocs-v0.1.5...emu198x-commodore-denise-ocs-v0.1.6) - 2026-12-09
+
+### Fixed
+
+- *(denise)* let invalid playfield priorities remove playfield pixels
+- *(denise)* place a single playfield among the sprites by PF2P
+
 ## [0.1.5](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ocs-v0.1.4...emu198x-commodore-denise-ocs-v0.1.5) - 2026-12-06
 
 ### Fixed
