@@ -1,18 +1,147 @@
 # commodore-denise
 
-Commodore's Denise line: the OCS Denise, the ECS Super Denise built on it, and the AGA Lisa built on that, with the DeniseChip trait all three implement.
+Commodore's Denise: the Amiga's pixel shifter, playfield compositor and
+sprite engine, as Rust crates you can use on their own. There is one crate for
+each generation of the chip, each built on the one before.
 
-| Crate | Registry |
+| Crate | Chip | Registry |
+|---|---|---|
+| [`emu198x-commodore-denise-ocs`](https://github.com/emu198x/commodore-denise/tree/main/crates/emu198x-commodore-denise-ocs) | OCS Denise | [crates.io](https://crates.io/crates/emu198x-commodore-denise-ocs) |
+| [`emu198x-commodore-denise-ecs`](https://github.com/emu198x/commodore-denise/tree/main/crates/emu198x-commodore-denise-ecs) | ECS Super Denise | [crates.io](https://crates.io/crates/emu198x-commodore-denise-ecs) |
+| [`emu198x-commodore-denise-aga`](https://github.com/emu198x/commodore-denise/tree/main/crates/emu198x-commodore-denise-aga) | AGA Lisa | [crates.io](https://crates.io/crates/emu198x-commodore-denise-aga) |
+
+Part of [Emu198x](https://emu198x.github.io/), a family of cycle-accurate
+retro-computing emulators. The Amiga machines (OCS, ECS and AGA) use it.
+
+## What it models
+
+- **`emu198x-commodore-denise-ocs`:** the bitplane shifter, the playfield
+  compositor and the eight sprites, with palette lookup. It also defines
+  `DeniseChip`, the surface a board drives on any Denise. All three crates
+  implement it, so one board can be written for all three.
+- **`emu198x-commodore-denise-ecs`:** Super Denise, built on the OCS crate.
+  It adds BPLCON3 and the ECS display modes.
+- **`emu198x-commodore-denise-aga`:** Lisa, built on the ECS crate. It adds
+  the 256-entry 24-bit palette, HAM8, BPLCON4 (the bitplane XOR and the sprite
+  bank), sprites 16, 32 and 64 pixels wide chosen by FMODE, CLXCON2, and
+  Lisa's programmable horizontal blanking. It reports the DENISEID that
+  tells Kickstart 3.x it is on an AGA machine.
+
+The chips own no bus and make no callbacks. The board hands each one register
+writes, bitplane and sprite data and timing strobes between ticks.
+
+Each crate models one chip of its generation. The source names the OCS chip
+as the 8362 and the ECS chip as the 8373, and it does not distinguish
+revisions within a generation. I have not checked whether any revision
+behaves differently.
+
+## Using it
+
+```rust
+use emu198x_commodore_denise_ocs::{DeniseChip, DeniseOcs};
+
+let denise = DeniseOcs::new();
+let id = denise.deniseid();
+```
+
+`DeniseEcs::new()` and `DeniseAga::new()` build the other two chips. The
+[API documentation](https://docs.rs/emu198x-commodore-denise-ocs) is on
+docs.rs, as are the pages for the
+[ECS](https://docs.rs/emu198x-commodore-denise-ecs) and
+[AGA](https://docs.rs/emu198x-commodore-denise-aga) crates.
+
+## How it is checked
+
+Each row is a group of tests in the
+`tests/` directory of the
+[OCS](https://github.com/emu198x/commodore-denise/tree/main/crates/emu198x-commodore-denise-ocs/tests) or
+[AGA](https://github.com/emu198x/commodore-denise/tree/main/crates/emu198x-commodore-denise-aga/tests)
+crate, and says only what the test file's own header says. The ECS crate has
+no `tests/` directory; its tests sit in its source. "Reference emulators"
+means WinUAE, FS-UAE or Minimig, which are implementations, not measurements
+of hardware.
+
+| Area | Checked against |
 |---|---|
-| [`emu198x-commodore-denise-ocs`](crates/emu198x-commodore-denise-ocs) | [crates.io](https://crates.io/crates/emu198x-commodore-denise-ocs) |
-| [`emu198x-commodore-denise-ecs`](crates/emu198x-commodore-denise-ecs) | [crates.io](https://crates.io/crates/emu198x-commodore-denise-ecs) |
-| [`emu198x-commodore-denise-aga`](crates/emu198x-commodore-denise-aga) | [crates.io](https://crates.io/crates/emu198x-commodore-denise-aga) |
+| Sprites and collision detection (OCS) | *Amiga Hardware Reference Manual*: 4-1, 4-5, 3-21, the sprite control figure and the CLXDAT table |
+| HAM, extra half-brite and dual playfield (OCS) | *Amiga Hardware Reference Manual*: 2-3, 3-10 and 3-18 |
+| BPLCON pipeline (OCS) | Earlier Denise code from an archive, kept as the specification. The header names no hardware source |
+| Shift-register load, raster framebuffer, register dispatch (OCS) | No source named in the test header |
+| Collision latch with BP7 and BP8 (AGA) | Truth tables from Minimig and WinUAE |
+| Dual-playfield offsets (AGA) | WinUAE and Minimig lookup tables |
+| Mid-line scroll (AGA) | FS-UAE |
+| Sprite clocks (AGA) | A neutral A1200 DMA probe |
+| Border sprites, register stages, bitplane XOR timing (AGA) | No source named in the test header |
 
-Part of [Emu198x](https://github.com/emu198x/emu198x), a family of
-cycle-accurate retro-computing emulators. Used by the Amiga machines: OCS, ECS and AGA.
+No test here compares the crates with a recording from a real Amiga.
 
-Each crate is versioned on its own and bumps only when it changes. Releases go
-through release-plz: merging its release pull request tags the crate and
-publishes it.
+## Known accuracy bugs
+
+Every Emu198x chip shares one issue tracker, in the
+[emulator's repository](https://github.com/emu198x/emu198x/issues?q=is%3Aissue%20is%3Aopen%20label%3Achip%3Acommodore-denise),
+where Denise's issues carry the `chip:commodore-denise` label. This list
+was last checked against it on 10 December 2026.
+
+- **The picture moves with DDFSTRT in 4-pixel steps instead of 16.** When
+  DDFSTRT is not a multiple of 8, the picture starts at the exact DDFSTRT.
+  Hardware keeps it on a 16-pixel grid. A BPLCON1 write in mid-line taking
+  effect about 9 colour clocks early is probably the same cause, but a photo
+  has not confirmed it. Photographs of real hardware confirm the grid.
+  ([emu198x#2489](https://github.com/emu198x/emu198x/issues/2489))
+- **Bitplane data the Copper writes outside the vertical window is not
+  shown.** Hardware draws it. The issue notes that OCS and ECS Denise have no
+  vertical window of their own, and the playfield output is gated on
+  Agnus's.
+  ([emu198x#2494](https://github.com/emu198x/emu198x/issues/2494))
+- **Super-hires on ECS paints separate 16-pixel chunks.** Hardware draws
+  solid bars. The issue points at the OCS crate honouring the super-hires
+  bit only on AGA.
+  ([emu198x#2498](https://github.com/emu198x/emu198x/issues/2498))
+- **The playfield-to-playfield collision bit is set outside the display
+  window.** Hardware detects collisions only inside it.
+  ([emu198x#2504](https://github.com/emu198x/emu198x/issues/2504))
+
+## Uncertainties
+
+These are places where I don't know that the crates are right.
+
+- **HAM with dual playfield, and one priority case, on AGA.** The OCS and ECS
+  behaviour is fixed against vAmigaTS and A500 photos. Lisa decodes HAM in
+  its own resolver, and I have read no A1200 evidence for these cases.
+- **Reference emulators stand in for hardware in several AGA tests.** See the
+  table above. Where a test follows WinUAE, FS-UAE or Minimig, it shows the
+  crate agrees with them, not with a real Lisa.
+
+## Not modelled
+
+Nothing is recorded as deliberately left out.
+
+## Reporting a difference from real hardware
+
+Open an issue on
+[emu198x/emu198x](https://github.com/emu198x/emu198x/issues/new/choose),
+whether you use these crates on their own or inside the emulator. This
+repository takes pull requests but not issues, so that every report is in
+one place and nobody has to know which chip is at fault before filing.
+
+The most useful reports name the Amiga model and chip revision, include the
+program or register sequence, and say what real hardware does and how you
+know: a manual page, a recording, or a test from a suite such as vAmigaTS.
+
+## Contributing
+
+See the [contributing guide](https://github.com/emu198x/.github/blob/main/CONTRIBUTING.md).
+A fix should cite the hardware source it follows and come with a test that
+fails without it.
+
+## Releases and licence
+
+Each crate is versioned on its own and bumps only when it changes; see the
+changelogs in the
+[OCS](https://github.com/emu198x/commodore-denise/blob/main/crates/emu198x-commodore-denise-ocs/CHANGELOG.md),
+[ECS](https://github.com/emu198x/commodore-denise/blob/main/crates/emu198x-commodore-denise-ecs/CHANGELOG.md) and
+[AGA](https://github.com/emu198x/commodore-denise/blob/main/crates/emu198x-commodore-denise-aga/CHANGELOG.md)
+crates. Releases go through release-plz: merging its release pull request
+tags the crates and publishes them.
 
 Licensed GPL-2.0-or-later.
