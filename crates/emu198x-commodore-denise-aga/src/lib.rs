@@ -1197,6 +1197,29 @@ mod tests {
     }
 
     #[test]
+    fn lisa_keeps_the_vertical_gate_for_manual_bitplanes() {
+        for (vertical_dma_window, expected) in [(false, 0), (true, 1)] {
+            let mut denise = DeniseAga::new();
+            DeniseChip::set_bplcon0(&mut denise, 0x1000);
+            denise.load_bitplane(0, 0x8000);
+            denise.queue_shift_load_from_bpl1dat();
+
+            let dbg = DeniseChip::output_pixel_with_window_levels(
+                &mut denise,
+                1,
+                0,
+                1,
+                0,
+                1,
+                0,
+                [true; 4],
+                vertical_dma_window,
+            );
+            assert_eq!(dbg.final_color_idx, expected);
+        }
+    }
+
+    #[test]
     fn new_starts_with_aga_register_defaults() {
         let denise = DeniseAga::new();
         // BPLCON4 resets to $0011 (Minimig denise.v): ESPRM/OSPRM = 1 so

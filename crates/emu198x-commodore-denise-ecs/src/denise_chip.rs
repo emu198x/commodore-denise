@@ -173,6 +173,26 @@ mod tests {
     }
 
     #[test]
+    fn ecs_outputs_manual_bitplanes_while_vertical_dma_is_closed() {
+        let mut denise = DeniseEcs::new();
+        denise.write_word(0x100, 0x1000);
+        denise.write_word(0x110, 0x8000);
+
+        let dbg = DeniseChip::output_pixel_with_window_levels(
+            &mut denise,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            [true; 4],
+            false,
+        );
+        assert_eq!(dbg.final_color_idx, 1);
+    }
+
+    #[test]
     fn brdrblnk_blanks_the_border_only_with_ecsena() {
         for ecsena in [false, true] {
             for brdrblnk in [false, true] {
