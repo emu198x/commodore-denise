@@ -1715,6 +1715,7 @@ impl DeniseOcs {
         spr_beam_y: u32,
         source_pixels_per_output_call: u8,
         playfield_gates: [bool; 4],
+        sprite_gates: [bool; 4],
         pf2_palette_offset: u8,
         border_sprites_enabled: bool,
         sprite_sample_period: u8,
@@ -1836,7 +1837,7 @@ impl DeniseOcs {
                     sprite_sample_period,
                 );
             }
-            if (playfield_gates[i] && self.sprite_bpl1dat_enabled) || border_sprites_enabled {
+            if (sprite_gates[i] && self.sprite_bpl1dat_enabled) || border_sprites_enabled {
                 sprite_pixels[i] = self.sprite_pixel(beam_x, beam_y);
                 sprite_masks[i] = self.collision_group_mask(beam_x, beam_y);
             }
@@ -1903,8 +1904,10 @@ impl DeniseOcs {
                     front_playfield: None,
                 }
             };
+            // Preserve the existing collision window while allowing an
+            // external BPL1DAT write to reach the playfield output.
             self.latch_collisions(
-                if playfield_gates[i] {
+                if sprite_gates[i] {
                     collision_samples[source]
                 } else {
                     0
@@ -1968,6 +1971,7 @@ impl DeniseOcs {
             beam_x,
             beam_y,
             source_pixels_per_output_call,
+            [playfield_visible_gate; 4],
             [playfield_visible_gate; 4],
             8,
             false,
@@ -2039,6 +2043,35 @@ impl DeniseOcs {
         )
     }
 
+    /// OCS and ECS Denise output latched BPLxDAT while their horizontal
+    /// window is open, including when Agnus's vertical DMA window is closed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn output_pixel_with_ocs_window_levels(
+        &mut self,
+        x: u32,
+        y: u32,
+        beam_x: u32,
+        beam_y: u32,
+        spr_beam_x: u32,
+        spr_beam_y: u32,
+        horizontal_gates: [bool; 4],
+        vertical_dma_window: bool,
+    ) -> DeniseOutputPixelDebug {
+        self.compose_output_samples(
+            x,
+            y,
+            beam_x,
+            beam_y,
+            spr_beam_x,
+            spr_beam_y,
+            horizontal_gates,
+            horizontal_gates.map(|gate| gate && vertical_dma_window),
+            8,
+            false,
+            4,
+        )
+    }
+
     /// Compose each Lisa output sample using its own display-window level.
     #[allow(clippy::too_many_arguments)]
     pub fn output_pixel_with_sample_gates_and_display_controls(
@@ -2050,6 +2083,36 @@ impl DeniseOcs {
         spr_beam_x: u32,
         spr_beam_y: u32,
         playfield_gates: [bool; 4],
+        pf2_palette_offset: u8,
+        border_sprites_enabled: bool,
+        sprite_sample_period: u8,
+    ) -> DeniseOutputPixelDebug {
+        self.compose_output_samples(
+            x,
+            y,
+            beam_x,
+            beam_y,
+            spr_beam_x,
+            spr_beam_y,
+            playfield_gates,
+            playfield_gates,
+            pf2_palette_offset,
+            border_sprites_enabled,
+            sprite_sample_period,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn compose_output_samples(
+        &mut self,
+        x: u32,
+        y: u32,
+        beam_x: u32,
+        beam_y: u32,
+        spr_beam_x: u32,
+        spr_beam_y: u32,
+        playfield_gates: [bool; 4],
+        sprite_gates: [bool; 4],
         pf2_palette_offset: u8,
         border_sprites_enabled: bool,
         sprite_sample_period: u8,
@@ -2072,6 +2135,7 @@ impl DeniseOcs {
             spr_beam_y,
             source_pixels_per_output_call,
             playfield_gates,
+            sprite_gates,
             pf2_palette_offset,
             border_sprites_enabled,
             sprite_sample_period,

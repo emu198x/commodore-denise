@@ -189,6 +189,30 @@ pub trait DeniseChip:
             x, y, beam_x, beam_y, spr_beam_x, spr_beam_y, gates[0],
         )
     }
+    /// Compose a tick using the horizontal window and Agnus's vertical DMA window.
+    /// The default keeps both windows for chips with vertical output gating.
+    #[allow(clippy::too_many_arguments)]
+    fn output_pixel_with_window_levels(
+        &mut self,
+        x: u32,
+        y: u32,
+        beam_x: u32,
+        beam_y: u32,
+        spr_beam_x: u32,
+        spr_beam_y: u32,
+        horizontal_gates: [bool; 4],
+        vertical_dma_window: bool,
+    ) -> DeniseOutputPixelDebug {
+        self.output_pixel_with_sample_gates(
+            x,
+            y,
+            beam_x,
+            beam_y,
+            spr_beam_x,
+            spr_beam_y,
+            horizontal_gates.map(|gate| gate && vertical_dma_window),
+        )
+    }
     fn resolve_color_rgb12(&mut self, color_idx: u8) -> u16;
 
     /// Resolve a playfield colour index to a final ARGB8888 pixel. The
@@ -364,6 +388,28 @@ impl DeniseChip for DeniseOcs {
             spr_beam_x,
             spr_beam_y,
             playfield_visible_gate,
+        )
+    }
+    fn output_pixel_with_window_levels(
+        &mut self,
+        x: u32,
+        y: u32,
+        beam_x: u32,
+        beam_y: u32,
+        spr_beam_x: u32,
+        spr_beam_y: u32,
+        horizontal_gates: [bool; 4],
+        vertical_dma_window: bool,
+    ) -> DeniseOutputPixelDebug {
+        self.output_pixel_with_ocs_window_levels(
+            x,
+            y,
+            beam_x,
+            beam_y,
+            spr_beam_x,
+            spr_beam_y,
+            horizontal_gates,
+            vertical_dma_window,
         )
     }
     fn resolve_color_rgb12(&mut self, color_idx: u8) -> u16 {
