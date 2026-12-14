@@ -20,7 +20,7 @@
 //!
 //! Archive encodes this via `write_sprite_pos` / `write_sprite_ctl`.
 
-use emu198x_commodore_denise_ocs::DeniseOcs;
+use emu198x_commodore_denise_ocs::{DeniseChip, DeniseOcs};
 
 fn encode_sprite_pos_ctl(hstart: u16, vstart: u16, vstop: u16) -> (u16, u16) {
     let pos = ((vstart & 0x00FF) << 8) | ((hstart >> 1) & 0x00FF);
@@ -457,6 +457,26 @@ fn single_playfield_sprite_priority_uses_bplcon2_pf2p_field() {
         DeniseOcs::rgb12_to_argb32(0x00F),
         "PF1P does not place sprites in front of a single playfield"
     );
+
+    // The same sprite overlaps the manual playfield data on both lines.
+    // Agnus's vertical signal still gates the sprite and Denise still
+    // emits the BPL1DAT data through its horizontal window.
+    for (vertical_dma_window, expected) in [(false, 1), (true, 17)] {
+        let mut d = build();
+        d.bplcon2 = 0x0008;
+        let dbg = DeniseChip::output_pixel_with_window_levels(
+            &mut d,
+            1,
+            5,
+            1,
+            5,
+            1,
+            5,
+            [true; 4],
+            vertical_dma_window,
+        );
+        assert_eq!(dbg.final_color_idx, expected);
+    }
 }
 
 #[test]
