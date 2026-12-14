@@ -82,6 +82,28 @@ impl DeniseChip for DeniseEcs {
             playfield_visible_gate,
         )
     }
+    fn output_pixel_with_window_levels(
+        &mut self,
+        x: u32,
+        y: u32,
+        beam_x: u32,
+        beam_y: u32,
+        spr_beam_x: u32,
+        spr_beam_y: u32,
+        horizontal_gates: [bool; 4],
+        vertical_dma_window: bool,
+    ) -> DeniseOutputPixelDebug {
+        self.as_inner_mut().output_pixel_with_ocs_window_levels(
+            x,
+            y,
+            beam_x,
+            beam_y,
+            spr_beam_x,
+            spr_beam_y,
+            horizontal_gates,
+            vertical_dma_window,
+        )
+    }
     fn resolve_color_rgb12(&mut self, color_idx: u8) -> u16 {
         DeniseEcs::resolve_color_rgb12(self, color_idx)
     }
