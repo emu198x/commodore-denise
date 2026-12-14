@@ -833,6 +833,48 @@ impl From<DeniseAga> for InnerDeniseEcs {
 // wide sprite emit) is added incrementally as catalogue entries
 // surface the requirement.
 
+impl DeniseAga {
+    #[allow(clippy::too_many_arguments)]
+    fn compose_window_samples(
+        &mut self,
+        x: u32,
+        y: u32,
+        beam_x: u32,
+        beam_y: u32,
+        spr_beam_x: u32,
+        spr_beam_y: u32,
+        playfield_gates: [bool; 4],
+        sprite_gates: [bool; 4],
+    ) -> DeniseOutputPixelDebug {
+        self.playfield_output_gates = playfield_gates;
+        let selector = ((self.inner.bplcon3 >> 10) & 7) as u8;
+        let pf2_palette_offset = if selector == 0 { 0 } else { 1 << selector };
+        let border_sprites_enabled =
+            self.inner.as_inner().bplcon0 & 1 != 0 && self.inner.bplcon3 & 2 != 0;
+        let sprite_sample_period = match (self.inner.bplcon3 >> 6) & 3 {
+            0 if self.inner.as_inner().bplcon0 & 0x40 != 0 => 2,
+            2 => 2,
+            3 => 1,
+            _ => 4,
+        };
+        let mut output = self.inner.as_inner_mut().compose_output_samples(
+            x,
+            y,
+            beam_x,
+            beam_y,
+            spr_beam_x,
+            spr_beam_y,
+            playfield_gates,
+            sprite_gates,
+            pf2_palette_offset,
+            border_sprites_enabled,
+            sprite_sample_period,
+        );
+        output.beam_x = beam_x;
+        output
+    }
+}
+
 impl DeniseChip for DeniseAga {
     fn retire_timing_strobe(&mut self, strobe: TimingStrobe) {
         self.vertical_blanking.strobe(strobe);
@@ -840,6 +882,7 @@ impl DeniseChip for DeniseAga {
 
     const SUPPORTS_DIWHIGH: bool = true;
     const OUTPUT_SAMPLES_PER_LORES: u32 = 4;
+    const RETAIN_LORES_PLAYFIELD_TAIL: bool = true;
     const RESETS_COUNTER_ON_EQUALISATION: bool = true;
 
     fn new() -> Self {
@@ -996,34 +1039,30 @@ impl DeniseChip for DeniseAga {
         spr_beam_y: u32,
         gates: [bool; 4],
     ) -> DeniseOutputPixelDebug {
-        self.playfield_output_gates = gates;
-        let selector = ((self.inner.bplcon3 >> 10) & 7) as u8;
-        let pf2_palette_offset = if selector == 0 { 0 } else { 1 << selector };
-        let border_sprites_enabled =
-            self.inner.as_inner().bplcon0 & 1 != 0 && self.inner.bplcon3 & 2 != 0;
-        let sprite_sample_period = match (self.inner.bplcon3 >> 6) & 3 {
-            0 if self.inner.as_inner().bplcon0 & 0x40 != 0 => 2,
-            2 => 2,
-            3 => 1,
-            _ => 4,
-        };
-        let mut output = self
-            .inner
-            .as_inner_mut()
-            .output_pixel_with_sample_gates_and_display_controls(
-                x,
-                y,
-                beam_x,
-                beam_y,
-                spr_beam_x,
-                spr_beam_y,
-                gates,
-                pf2_palette_offset,
-                border_sprites_enabled,
-                sprite_sample_period,
-            );
-        output.beam_x = beam_x;
-        output
+        self.compose_window_samples(x, y, beam_x, beam_y, spr_beam_x, spr_beam_y, gates, gates)
+    }
+
+    fn output_pixel_with_retained_playfield(
+        &mut self,
+        x: u32,
+        y: u32,
+        beam_x: u32,
+        beam_y: u32,
+        spr_beam_x: u32,
+        spr_beam_y: u32,
+        horizontal_gates: [bool; 4],
+        vertical_dma_window: bool,
+    ) -> DeniseOutputPixelDebug {
+        self.compose_window_samples(
+            x,
+            y,
+            beam_x,
+            beam_y,
+            spr_beam_x,
+            spr_beam_y,
+            horizontal_gates,
+            horizontal_gates.map(|gate| gate && vertical_dma_window),
+        )
     }
 
     fn resolve_color_rgb12(&mut self, color_idx: u8) -> u16 {

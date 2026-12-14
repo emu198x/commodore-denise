@@ -124,3 +124,15 @@ fn ocs_and_ecs_do_not_gain_lisas_border_sprite_switch() {
     ));
     emit(ocs);
 }
+
+#[test]
+fn retained_playfield_does_not_open_the_sprite_window() {
+    let mut denise = fixture(false, 0, true, 0xffff);
+    denise.set_bplcon0(0x1000);
+    denise.write_word(0x10c, 0x0011);
+    denise.load_bitplane(0, 0x8000);
+    denise.queue_shift_load_from_bpl1dat();
+    let sample = denise.output_pixel_with_retained_playfield(1, 0, 1, 0, 1, 0, [true; 4], false);
+    assert_eq!(sample.final_color_idx, 1);
+    assert_eq!(sample.quad_is_sprite, [false; 4]);
+}
