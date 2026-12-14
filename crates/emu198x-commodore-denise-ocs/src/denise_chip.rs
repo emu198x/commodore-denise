@@ -104,6 +104,8 @@ pub trait DeniseChip:
 {
     /// Retained output samples per lores pixel, independent of the live mode.
     const OUTPUT_SAMPLES_PER_LORES: u32 = 2;
+    /// This chip has a separately qualified low-resolution playfield tail.
+    const RETAIN_LORES_PLAYFIELD_TAIL: bool = false;
 
     /// OCS free-runs through STREQU; enhanced Denise/Lisa reset on all strobes.
     const RESETS_COUNTER_ON_EQUALISATION: bool = false;
@@ -213,6 +215,33 @@ pub trait DeniseChip:
             horizontal_gates.map(|gate| gate && vertical_dma_window),
         )
     }
+    /// Compose the current sample when the board retains a playfield tail
+    /// after vertical DMA closes. Chips without a separate tail use their
+    /// ordinary window policy.
+    #[allow(clippy::too_many_arguments)]
+    fn output_pixel_with_retained_playfield(
+        &mut self,
+        x: u32,
+        y: u32,
+        beam_x: u32,
+        beam_y: u32,
+        spr_beam_x: u32,
+        spr_beam_y: u32,
+        horizontal_gates: [bool; 4],
+        vertical_dma_window: bool,
+    ) -> DeniseOutputPixelDebug {
+        self.output_pixel_with_window_levels(
+            x,
+            y,
+            beam_x,
+            beam_y,
+            spr_beam_x,
+            spr_beam_y,
+            horizontal_gates,
+            vertical_dma_window,
+        )
+    }
+
     fn resolve_color_rgb12(&mut self, color_idx: u8) -> u16;
 
     /// Resolve a playfield colour index to a final ARGB8888 pixel. The

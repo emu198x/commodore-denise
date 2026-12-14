@@ -2102,8 +2102,9 @@ impl DeniseOcs {
         )
     }
 
+    /// Compose samples with independent playfield and sprite window levels.
     #[allow(clippy::too_many_arguments)]
-    fn compose_output_samples(
+    pub fn compose_output_samples(
         &mut self,
         x: u32,
         y: u32,
