@@ -1731,6 +1731,60 @@ impl DeniseOcs {
         self.latch_collisions(0, 0);
     }
 
+    /// Clock Lisa's serializers through 35 ns sample `index` of a lores pixel,
+    /// copying a waiting load whose comparator matches, and return the sample.
+    #[inline]
+    fn clock_lisa_playfield_sample(
+        &mut self,
+        source_pixels: u8,
+        comparator_phase: u16,
+        index: u16,
+        load_may_be_due: bool,
+    ) -> (usize, u8, u8, u8) {
+        if load_may_be_due {
+            self.apply_pending_shift_load_if_due(
+                comparator_phase.wrapping_mul(4).wrapping_add(index),
+            );
+        }
+        if self.bitplane_groups_shift_together() {
+            self.bitplane_serial_phase += source_pixels;
+            if self.bitplane_serial_phase >= 4 {
+                self.bitplane_serial_phase = 0;
+                self.bitplane_serial_sample = self.shift_playfield_group_source_pixel(0xFF);
+            }
+            self.bitplane_serial_phase_even = self.bitplane_serial_phase;
+        } else {
+            for (odd, planes) in [(true, 0x55), (false, 0xAA)] {
+                let phase = if odd {
+                    &mut self.bitplane_serial_phase
+                } else {
+                    &mut self.bitplane_serial_phase_even
+                };
+                *phase += source_pixels;
+                if *phase >= 4 {
+                    *phase = 0;
+                    let sample = self.shift_playfield_group_source_pixel(planes);
+                    let bits = (self.bitplane_serial_sample.3 & !planes) | sample.3;
+                    self.bitplane_serial_sample.0 = usize::from(bits);
+                    self.bitplane_serial_sample.3 = bits;
+                    if odd {
+                        self.bitplane_serial_sample.1 = sample.1;
+                    } else {
+                        self.bitplane_serial_sample.2 = sample.2;
+                    }
+                }
+            }
+        }
+        let current = self.bitplane_serial_sample;
+        // The held serial sample is already phased by the parallel-copy
+        // and source clocks. The independently traced UAE counter emits it
+        // now, without another lores delay. Keep saved history compatible.
+        let cursor = usize::from(self.bitplane_output_cursor);
+        self.bitplane_output_stage[cursor / 16][cursor % 16] = current;
+        self.bitplane_output_cursor = (self.bitplane_output_cursor + 1) & 511;
+        current
+    }
+
     /// Clock both plane groups through one lores pixel, when they shift
     /// together and no load can reach them, and return its four samples.
     fn shift_lisa_playfield_tick(&mut self, source_pixels: u8) -> [(usize, u8, u8, u8); 4] {
@@ -1778,6 +1832,123 @@ impl DeniseOcs {
             self.latch_collisions(if sprite_gates[i] { mask } else { 0 }, 0);
         }
         colors
+    }
+
+    /// Output up to `out.len()` lores pixels while nothing but the serial
+    /// clocks can change, and return how many were output.
+    ///
+    /// Stops before a sprite starts and where the bitplanes run dry. The registers must have
+    /// settled, and each window level holds for the whole run. If the second
+    /// value is true every pixel is background and only `out[0]` is written.
+    #[allow(clippy::too_many_arguments)]
+    pub fn output_steady_lisa_pixels(
+        &mut self,
+        beam_x: u32,
+        beam_y: u32,
+        playfield_open: bool,
+        sprites_open: bool,
+        pf2_palette_offset: u8,
+        sprite_sample_period: u8,
+        out: &mut [[u8; 4]],
+    ) -> (usize, bool) {
+        if self.max_bitplanes != 8
+            || !self.sprite_runtime_line_valid
+            || self.sprite_runtime_beam_y != beam_y
+            || self.sprite_runtime_beam_x + 1 != beam_x * 4
+            || self.spr_sample_hold != [0; 8]
+            || self.spr_shift_count != [0; 8]
+            || self.spr_pos_dirty != [false; 8]
+        {
+            return (0, false);
+        }
+        let mut limit = out.len();
+        for sprite in 0..8 {
+            let hstart = u32::from(Self::sprite_hstart(
+                self.spr_pos_display[sprite],
+                self.spr_ctl[sprite],
+            ));
+            if self.spr_armed[sprite] && hstart >= beam_x {
+                limit = limit.min((hstart - beam_x) as usize);
+            }
+        }
+        if limit == 0 {
+            return (0, false);
+        }
+        let source_pixels = if self.bplcon0 & 0x0040 != 0 {
+            4
+        } else if self.bplcon0 & 0x8000 != 0 {
+            2
+        } else {
+            1
+        };
+        let clear = self.lisa_playfield_is_clear();
+        let done = if clear {
+            self.pass_clear_lisa_playfield_ticks(source_pixels, limit);
+            out[0] = [if playfield_open {
+                (self.bplcon4 >> 8) as u8
+            } else {
+                0
+            }; 4];
+            limit
+        } else {
+            let mut done = 0;
+            let mut last = None;
+            let mut color = 0;
+            while done < limit {
+                let comparator_phase = (beam_x as u16 + done as u16).wrapping_sub(1);
+                if self.shift_count == 0 && self.lisa_playfield_is_clear() {
+                    break;
+                }
+                let load_may_be_due = self.lisa_shift_load_may_be_due(comparator_phase);
+                let samples = if !load_may_be_due && self.bitplane_groups_shift_together() {
+                    self.shift_lisa_playfield_tick(source_pixels)
+                } else {
+                    std::array::from_fn(|index| {
+                        self.clock_lisa_playfield_sample(
+                            source_pixels,
+                            comparator_phase,
+                            index as u16,
+                            load_may_be_due,
+                        )
+                    })
+                };
+                for (color_out, sample) in out[done].iter_mut().zip(samples) {
+                    if last != Some(sample) {
+                        last = Some(sample);
+                        let (raw, pf1, pf2, mask) = sample;
+                        if playfield_open {
+                            color = self
+                                .compose_playfield_pixel(raw, pf1, pf2, pf2_palette_offset)
+                                .visible_color_idx as u8;
+                        }
+                        self.latch_collisions(if sprites_open { mask } else { 0 }, 0);
+                    }
+                    *color_out = color;
+                }
+                done += 1;
+            }
+            done
+        };
+        if done != 0 {
+            // Repeating a quiet tick changes only the position it reached.
+            let quiet =
+                self.pass_quiet_lisa_sprite_tick(beam_x + done as u32 - 1, sprite_sample_period);
+            debug_assert!(quiet, "no sprite starts inside a steady run");
+        }
+        (done, clear)
+    }
+
+    /// [`Self::pass_clear_lisa_playfield_tick`] for `ticks` lores pixels.
+    fn pass_clear_lisa_playfield_ticks(&mut self, source_pixels: u8, ticks: usize) {
+        // One tick leaves the serial clocks where every later one does.
+        self.pass_clear_lisa_playfield_tick(source_pixels);
+        let more = (ticks - 1) * 4;
+        for offset in 0..more.min(512) {
+            let cursor = (usize::from(self.bitplane_output_cursor) + offset) & 511;
+            self.bitplane_output_stage[cursor / 16][cursor % 16] = (0, 0, 0, 0);
+        }
+        self.bitplane_output_cursor =
+            ((usize::from(self.bitplane_output_cursor) + more) & 511) as u16;
     }
 
     /// Gather bits 0, 2, 4 and 6 into one playfield's four-bit code.
@@ -2116,52 +2287,15 @@ impl DeniseOcs {
         let output_periods = if lisa { 4 } else { source_pixels_per_fb_pixel };
         for index in 0..usize::from(output_periods) {
             let current = if lisa {
-                if load_may_be_due {
-                    self.apply_pending_shift_load_if_due(
-                        comparator_phase.wrapping_mul(4).wrapping_add(index as u16),
-                    );
-                }
-                if self.bitplane_groups_shift_together() {
-                    self.bitplane_serial_phase += source_pixels_per_fb_pixel;
-                    if self.bitplane_serial_phase >= 4 {
-                        self.bitplane_serial_phase = 0;
-                        self.bitplane_serial_sample = self.shift_playfield_group_source_pixel(0xFF);
-                    }
-                    self.bitplane_serial_phase_even = self.bitplane_serial_phase;
-                } else {
-                    for (odd, planes) in [(true, 0x55), (false, 0xAA)] {
-                        let phase = if odd {
-                            &mut self.bitplane_serial_phase
-                        } else {
-                            &mut self.bitplane_serial_phase_even
-                        };
-                        *phase += source_pixels_per_fb_pixel;
-                        if *phase >= 4 {
-                            *phase = 0;
-                            let sample = self.shift_playfield_group_source_pixel(planes);
-                            let bits = (self.bitplane_serial_sample.3 & !planes) | sample.3;
-                            self.bitplane_serial_sample.0 = usize::from(bits);
-                            self.bitplane_serial_sample.3 = bits;
-                            if odd {
-                                self.bitplane_serial_sample.1 = sample.1;
-                            } else {
-                                self.bitplane_serial_sample.2 = sample.2;
-                            }
-                        }
-                    }
-                }
-                self.bitplane_serial_sample
+                self.clock_lisa_playfield_sample(
+                    source_pixels_per_fb_pixel,
+                    comparator_phase,
+                    index as u16,
+                    load_may_be_due,
+                )
             } else {
                 self.shift_one_playfield_render_sample(hires)
             };
-            // The held serial sample is already phased by the parallel-copy
-            // and source clocks. The independently traced UAE counter emits it
-            // now, without another lores delay. Keep saved history compatible.
-            if lisa {
-                let cursor = usize::from(self.bitplane_output_cursor);
-                self.bitplane_output_stage[cursor / 16][cursor % 16] = current;
-                self.bitplane_output_cursor = (self.bitplane_output_cursor + 1) & 511;
-            }
             let (raw, pf1, pf2, mask) = current;
             quad_samples[index] = (raw, pf1, pf2);
             let source_index = if lisa {

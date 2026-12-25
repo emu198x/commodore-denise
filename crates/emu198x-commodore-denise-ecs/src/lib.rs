@@ -157,6 +157,13 @@ impl DeniseEcs {
         self.output_selectors = self.output_selector_pipeline[0];
     }
 
+    /// Whether advancing the selector stages would change nothing.
+    #[must_use]
+    pub fn output_selectors_settled(&self) -> bool {
+        let raw = self.raw_output_selectors();
+        self.output_selectors == raw && self.output_selector_pipeline == [raw; 2]
+    }
+
     /// Whether BPLCON0.ECSENA is visible at the display output stage.
     #[must_use]
     pub const fn output_ecsena_enabled(&self) -> bool {

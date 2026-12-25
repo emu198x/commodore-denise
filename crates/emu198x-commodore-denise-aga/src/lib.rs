@@ -34,7 +34,9 @@ use std::ops::{Deref, DerefMut};
 pub use emu198x_commodore_denise_ecs::DeniseEcs as InnerDeniseEcs;
 pub use emu198x_commodore_denise_ocs::{DeniseOcs as InnerDeniseOcs, DeniseOutputPixelDebug};
 
-use emu198x_commodore_denise_ocs::{DeniseChip, HorizontalBlanking, TimingStrobe};
+use emu198x_commodore_denise_ocs::{
+    BlankingRegisters, DeniseChip, HorizontalBlanking, SteadyRun, TimingStrobe,
+};
 
 /// Lisa's strobe-driven vertical blanking, retained across horizontal edges.
 /// Fixed and programmed events are independent (WinUAE `handle_strobes`,
@@ -848,6 +850,100 @@ impl From<DeniseAga> for InnerDeniseEcs {
 // surface the requirement.
 
 impl DeniseAga {
+    /// Playfield 2's palette offset, whether sprites show in the border, and
+    /// how many 35 ns samples one sprite pixel lasts.
+    fn composition_controls(&self) -> (u8, bool, u8) {
+        let selector = ((self.inner.bplcon3 >> 10) & 7) as u8;
+        let pf2_palette_offset = if selector == 0 { 0 } else { 1 << selector };
+        let border_sprites_enabled =
+            self.inner.as_inner().bplcon0 & 1 != 0 && self.inner.bplcon3 & 2 != 0;
+        let sprite_sample_period = match (self.inner.bplcon3 >> 6) & 3 {
+            0 if self.inner.as_inner().bplcon0 & 0x40 != 0 => 2,
+            2 => 2,
+            3 => 1,
+            _ => 4,
+        };
+        (
+            pf2_palette_offset,
+            border_sprites_enabled,
+            sprite_sample_period,
+        )
+    }
+
+    /// Output pixel `offset` of a run whose output stages have settled.
+    fn output_settled_pixel(
+        &mut self,
+        run: SteadyRun,
+        offset: usize,
+        playfield_open: bool,
+        sprites_open: bool,
+    ) -> [u32; 4] {
+        let (x, y) = (u32::from(run.beam_x) + offset as u32, u32::from(run.beam_y));
+        let composed =
+            self.compose_window_samples(x, y, x, y, x, y, [playfield_open; 4], [sprites_open; 4]);
+        self.resolve_output_samples_argb(
+            composed.quad_playfield_color_idx,
+            composed.quad_color_idx,
+            composed.quad_is_sprite,
+            4,
+        )
+    }
+
+    fn programmed_blanking_selected(&self) -> bool {
+        self.inner.output_ecsena_enabled() && self.inner.output_extblken_enabled()
+    }
+
+    /// Whether every register copy has crossed its output stages, so that
+    /// advancing them changes nothing.
+    fn output_stages_settled(&self, registers: BlankingRegisters) -> bool {
+        let ocs = self.inner.as_inner();
+        let hblank = DeniseAgaProgrammedHblankRegisters {
+            hbstrt: registers.hbstrt,
+            hbstop: registers.hbstop,
+        };
+        self.pending_early_color_write.is_none()
+            && self.delayed_color_write.is_none()
+            && self.playfield_xor_pipeline == [(self.bplcon4 >> 8) as u8; 10]
+            && self.bplcon0_input == registers.bplcon0
+            && self.bplcon0_pipeline == [registers.bplcon0; 2]
+            && ocs.bplcon0 == registers.bplcon0
+            && self.bplcon1_pipeline == [ocs.bplcon1; 2]
+            && ocs.bitplane_scroll_selector == ocs.bplcon1
+            && self.bitplane_fmode_visible == self.bitplane_fmode_input
+            && self.bitplane_fmode_pipeline == [self.bitplane_fmode_input; 2]
+            && self.programmed_hblank_input == hblank
+            && self.programmed_hblank_visible == hblank
+            && self.programmed_hblank_pipeline == [hblank; 2]
+            && self.inner.output_selectors_settled()
+    }
+
+    /// The blanking level at `next_counter`, and how many ticks it holds.
+    fn blanking_until_edge(&self, next_counter: u16) -> (bool, usize) {
+        let (level, edges) = if self.programmed_blanking_selected() {
+            (
+                self.programmed_hblank_active || self.vertical_blanking.programmed_active,
+                [
+                    self.programmed_hblank_visible.hbstrt,
+                    self.programmed_hblank_visible.hbstop,
+                ]
+                .map(|word| (word & 0x00FF) * 2 + ((word >> 10) & 1)),
+            )
+        } else {
+            (
+                self.vertical_blanking.fixed_active || (0x10..0x5D).contains(&next_counter),
+                [0x10, 0x5D],
+            )
+        };
+        // The counter wraps at 512, where the ordinary path takes over.
+        let mut until = 511u16.saturating_sub(next_counter);
+        for edge in edges {
+            if edge >= next_counter {
+                until = until.min(edge - next_counter);
+            }
+        }
+        (level, usize::from(until))
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn compose_window_samples(
         &mut self,
@@ -861,16 +957,8 @@ impl DeniseAga {
         sprite_gates: [bool; 4],
     ) -> DeniseOutputPixelDebug {
         self.playfield_output_gates = playfield_gates;
-        let selector = ((self.inner.bplcon3 >> 10) & 7) as u8;
-        let pf2_palette_offset = if selector == 0 { 0 } else { 1 << selector };
-        let border_sprites_enabled =
-            self.inner.as_inner().bplcon0 & 1 != 0 && self.inner.bplcon3 & 2 != 0;
-        let sprite_sample_period = match (self.inner.bplcon3 >> 6) & 3 {
-            0 if self.inner.as_inner().bplcon0 & 0x40 != 0 => 2,
-            2 => 2,
-            3 => 1,
-            _ => 4,
-        };
+        let (pf2_palette_offset, border_sprites_enabled, sprite_sample_period) =
+            self.composition_controls();
         let mut output = self.inner.as_inner_mut().compose_output_samples(
             x,
             y,
@@ -1228,6 +1316,88 @@ impl DeniseChip for DeniseAga {
         self.bplcon0_pipeline[0] = self.bplcon0_pipeline[1];
         self.bplcon0_pipeline[1] = self.bplcon0_input;
         self.advance_programmed_hblank_pipeline();
+    }
+
+    fn blanking_for_next_counter(
+        &mut self,
+        next_counter: u16,
+        registers: BlankingRegisters,
+    ) -> HorizontalBlanking {
+        self.programmed_hblank_for_next_counter(
+            next_counter,
+            registers.bplcon0,
+            registers.hbstrt,
+            registers.hbstop,
+        )
+    }
+
+    fn output_steady_pixels(
+        &mut self,
+        run: SteadyRun,
+        registers: BlankingRegisters,
+        out: &mut [u32],
+    ) -> (usize, bool) {
+        if !self.output_stages_settled(registers) {
+            return (0, false);
+        }
+        let next = run.beam_x + 1;
+        let (blanked, until_edge) = self.blanking_until_edge(next);
+        let limit = (out.len() / 4).min(until_edge);
+        if limit == 0 {
+            return (0, blanked);
+        }
+        let sprites_open = run.horizontal_window && run.vertical_window;
+        let playfield_open = if run.retain_playfield {
+            run.horizontal_window
+        } else {
+            sprites_open
+        };
+        let (pf2_palette_offset, _, sprite_sample_period) = self.composition_controls();
+        let mut colors = [[0u8; 4]; 64];
+        let mut done = 0;
+        while done < limit {
+            let want = (limit - done).min(colors.len());
+            let (ticks, clear) = self.inner.as_inner_mut().output_steady_lisa_pixels(
+                u32::from(run.beam_x) + done as u32,
+                u32::from(run.beam_y),
+                playfield_open,
+                sprites_open,
+                pf2_palette_offset,
+                sprite_sample_period,
+                &mut colors[..want],
+            );
+            if ticks == 0 {
+                // A sprite is showing or about to start.
+                let pixel = self.output_settled_pixel(run, done, playfield_open, sprites_open);
+                out[done * 4..done * 4 + 4].copy_from_slice(&pixel);
+                done += 1;
+                continue;
+            }
+            let pixels = &mut out[done * 4..(done + ticks) * 4];
+            if clear {
+                // Repeating a HAM step gives the colour it already holds.
+                let argb = self.resolve_playfield_color_argb_with_delayed_write(colors[0][0], None);
+                pixels.fill(argb);
+            } else {
+                let mut last = None;
+                let mut argb = 0;
+                for (pixel, &color) in pixels.iter_mut().zip(colors.as_flattened()) {
+                    if last != Some(color) {
+                        last = Some(color);
+                        argb = self.resolve_playfield_color_argb_with_delayed_write(color, None);
+                    }
+                    *pixel = argb;
+                }
+            }
+            done += ticks;
+        }
+        if done != 0 {
+            self.playfield_output_gates = [playfield_open; 4];
+            if !self.programmed_blanking_selected() {
+                self.programmed_hblank_active = false;
+            }
+        }
+        (done, blanked)
     }
 
     fn palette(&self) -> &[u16; 32] {

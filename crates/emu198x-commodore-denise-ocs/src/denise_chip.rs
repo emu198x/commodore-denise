@@ -83,6 +83,27 @@ impl HorizontalBlanking {
     }
 }
 
+/// Agnus register values that shape blanking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BlankingRegisters {
+    pub bplcon0: u16,
+    pub hbstrt: u16,
+    pub hbstop: u16,
+}
+
+/// Where a steady run starts, and the window levels that hold through it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SteadyRun {
+    /// Horizontal counter for the first pixel.
+    pub beam_x: u16,
+    pub beam_y: u16,
+    pub horizontal_window: bool,
+    pub vertical_window: bool,
+    /// Whether the playfield ignores the vertical window, as
+    /// [`DeniseChip::output_pixel_with_retained_playfield`] does.
+    pub retain_playfield: bool,
+}
+
 /// Timing of a horizontal display-window comparator match relative to the
 /// output tick at the matching beam position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -343,6 +364,33 @@ pub trait DeniseChip:
     /// OCS has no additional selector or comparator stages. ECS Super Denise
     /// and AGA Lisa override this hook for their normal-stage output controls.
     fn advance_register_output_pipeline(&mut self) {}
+
+    /// Horizontal blanking for the coming output tick, from the Agnus
+    /// registers this chip can see.
+    fn blanking_for_next_counter(
+        &mut self,
+        next_counter: u16,
+        registers: BlankingRegisters,
+    ) -> HorizontalBlanking {
+        let _ = (next_counter, registers);
+        HorizontalBlanking::disabled()
+    }
+
+    /// Output a run of lores pixels in which no register, window edge or
+    /// blanking edge changes, as if each had been output in turn.
+    ///
+    /// `out` holds [`Self::OUTPUT_SAMPLES_PER_LORES`] samples a pixel. Returns
+    /// how many pixels were output, and whether they are blanked. Zero means
+    /// the next pixel needs the ordinary path; a chip may always return zero.
+    fn output_steady_pixels(
+        &mut self,
+        run: SteadyRun,
+        registers: BlankingRegisters,
+        out: &mut [u32],
+    ) -> (usize, bool) {
+        let _ = (run, registers, out);
+        (0, false)
+    }
 
     // ── Field accessors used by the wrapper ──
     fn palette(&self) -> &[u16; 32];
