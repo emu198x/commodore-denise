@@ -33,5 +33,8 @@ pub use debug::{
     DeniseShiftLoadDebug, DeniseShiftLoadPlaneDebug, DeniseSourcePixelDebug,
     DeniseSpriteDiagnosticSnapshot,
 };
-pub use denise_chip::{DeniseChip, HorizontalBlanking, HorizontalDiwComparatorPhase, TimingStrobe};
+pub use denise_chip::{
+    BlankingRegisters, DeniseChip, HorizontalBlanking, HorizontalDiwComparatorPhase, SteadyRun,
+    TimingStrobe,
+};
 pub use viewport::{ViewportBounds, ViewportImage, ViewportPreset, pixel_aspect_ratio};

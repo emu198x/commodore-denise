@@ -21,3 +21,6 @@ serde = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+postcard = { version = "1", features = ["use-std"] }
