@@ -286,6 +286,30 @@ pub trait DeniseChip:
         self.resolve_output_color_argb(playfield_color_idx, output_color_idx, is_sprite)
     }
 
+    /// Resolve every output sample of one lores period, in order.
+    ///
+    /// Must equal calling [`Self::resolve_output_sample_argb`] for each of the
+    /// first `samples` positions. The rest stay opaque black. A chip may
+    /// override it to share work between samples.
+    fn resolve_output_samples_argb(
+        &mut self,
+        playfield_color_idx: [u8; 4],
+        output_color_idx: [u8; 4],
+        is_sprite: [bool; 4],
+        samples: usize,
+    ) -> [u32; 4] {
+        let mut pixels = [0xFF00_0000; 4];
+        for (sample, pixel) in pixels.iter_mut().enumerate().take(samples) {
+            *pixel = self.resolve_output_sample_argb(
+                playfield_color_idx[sample],
+                output_color_idx[sample],
+                is_sprite[sample],
+                sample as u8,
+            );
+        }
+        pixels
+    }
+
     /// Mask the final output in the border without stopping colour or sprite
     /// advancement. Lisa overrides this for ECSENA-gated BRDRBLNK.
     fn border_blanking_for_output(&self, playfield_visible_gate: bool) -> bool {

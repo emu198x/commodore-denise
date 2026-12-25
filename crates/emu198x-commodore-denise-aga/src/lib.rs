@@ -481,6 +481,20 @@ impl DeniseAga {
         let stop_sample = fine_sample(self.programmed_hblank_visible.hbstop);
         let mut output_samples = [false; 4];
 
+        // Away from both edges the level holds for the whole tick.
+        let position = next_counter & 511;
+        if !selectors_enabled && position != 0x10 && position != 0x5D {
+            self.programmed_hblank_active = false;
+            return HorizontalBlanking::from_level(
+                self.vertical_blanking.fixed_active || (0x10..0x5D).contains(&position),
+            );
+        }
+        if selectors_enabled && position != start_sample / 4 && position != stop_sample / 4 {
+            return HorizontalBlanking::from_level(
+                self.programmed_hblank_active || self.vertical_blanking.programmed_active,
+            );
+        }
+
         for (subpixel, output) in output_samples.iter_mut().enumerate() {
             let next_sample = (next_counter & 511) * 4 + subpixel as u16;
             if !selectors_enabled {
@@ -1133,6 +1147,50 @@ impl DeniseChip for DeniseAga {
         } else {
             playfield
         }
+    }
+
+    fn resolve_output_samples_argb(
+        &mut self,
+        playfield_color_idx: [u8; 4],
+        output_color_idx: [u8; 4],
+        is_sprite: [bool; 4],
+        samples: usize,
+    ) -> [u32; 4] {
+        let mut pixels = [0xFF00_0000; 4];
+        // With no BPLCON4 or COLOR write in flight, the visible XOR equals
+        // the one already in the index and both delay lines stay unchanged.
+        let settled = self.pending_early_color_write.is_none()
+            && self.delayed_color_write.is_none()
+            && self.playfield_xor_pipeline == [(self.bplcon4 >> 8) as u8; 10];
+        for sample in 0..samples.min(4) {
+            let inputs = |i: usize| (playfield_color_idx[i], output_color_idx[i], is_sprite[i]);
+            pixels[sample] = if !settled {
+                self.resolve_output_sample_argb(
+                    playfield_color_idx[sample],
+                    output_color_idx[sample],
+                    is_sprite[sample],
+                    sample as u8,
+                )
+            } else if sample != 0 && inputs(sample) == inputs(sample - 1) {
+                // Repeating a HAM step gives the colour it already holds.
+                pixels[sample - 1]
+            } else {
+                let playfield = self.resolve_playfield_color_argb_with_delayed_write(
+                    playfield_color_idx[sample],
+                    None,
+                );
+                if is_sprite[sample] {
+                    0xFF00_0000
+                        | self.palette_rgb24_with_delayed_write(
+                            usize::from(output_color_idx[sample]),
+                            None,
+                        )
+                } else {
+                    playfield
+                }
+            };
+        }
+        pixels
     }
 
     fn advance_color_output_samples(&mut self, samples: u8) {
