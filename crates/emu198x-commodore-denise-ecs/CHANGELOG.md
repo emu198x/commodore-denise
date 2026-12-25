@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.10](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ecs-v0.1.9...emu198x-commodore-denise-ecs-v0.1.10) - 2026-12-25
+
+### Performance
+
+- Let Lisa output a run of steady pixels at once
+
 ## [0.1.7](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ecs-v0.1.6...emu198x-commodore-denise-ecs-v0.1.7) - 2026-12-14
 
 ### Fixed
