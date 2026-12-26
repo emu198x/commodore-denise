@@ -908,6 +908,78 @@ impl DeniseOcs {
         }
     }
 
+    /// [`Self::step_lisa_sprite_sample`] for all four samples of lores pixel
+    /// `lores_x`, returning every sprite's code in each.
+    ///
+    /// The sprites do not affect each other, so each goes through its four
+    /// samples in turn.
+    fn step_lisa_sprite_tick(&mut self, lores_x: u32, sprite_sample_period: u8) -> [[u8; 8]; 4] {
+        self.latch_moved_sprite_positions();
+        let mut codes = [[0u8; 8]; 4];
+        for sprite in 0..8 {
+            if !self.spr_armed[sprite] {
+                self.spr_shift_count[sprite] = 0;
+                self.spr_sample_hold[sprite] = 0;
+                self.spr_current_code[sprite] = 0;
+                self.spr_sample_delay[sprite] = 0;
+                continue;
+            }
+            let ctl = self.spr_ctl[sprite];
+            let hstart = u32::from(Self::sprite_hstart(self.spr_pos_display[sprite], ctl)) * 4
+                + u32::from((ctl >> 4) & 1) * 2
+                + u32::from((ctl >> 3) & 1);
+            let starts_at = hstart.wrapping_sub(lores_x * 4);
+            let mut phase = self.spr_sample_phase[sprite];
+            let mut hold = self.spr_sample_hold[sprite];
+            if starts_at >= 4 && hold == 0 && self.spr_shift_count[sprite] == 0 {
+                // Nothing to show: only the serial clock moves.
+                if sprite_sample_period != 4 || phase == 0 {
+                    for _ in 0..4 {
+                        phase = phase.saturating_sub(1);
+                        if phase == 0 {
+                            phase = sprite_sample_period;
+                        }
+                    }
+                    self.spr_sample_phase[sprite] = phase;
+                }
+                self.spr_current_code[sprite] = 0;
+                self.spr_sample_delay[sprite] = 0;
+                continue;
+            }
+            for (sample, codes) in codes.iter_mut().enumerate() {
+                if starts_at == sample as u32 {
+                    self.spr_shift_data[sprite] = self.spr_data[sprite];
+                    self.spr_shift_datb[sprite] = self.spr_datb[sprite];
+                    self.spr_shift_count[sprite] = self.spr_width;
+                    hold = 0;
+                    phase = 4;
+                } else {
+                    phase = phase.saturating_sub(1);
+                    if phase == 0 {
+                        hold = 0;
+                        if self.spr_shift_count[sprite] != 0 {
+                            let msb = u32::from(self.spr_width) - 1;
+                            hold = (((self.spr_shift_data[sprite] >> msb) & 1)
+                                | (((self.spr_shift_datb[sprite] >> msb) & 1) << 1))
+                                as u8;
+                            self.spr_shift_data[sprite] <<= 1;
+                            self.spr_shift_datb[sprite] <<= 1;
+                            self.spr_shift_count[sprite] -= 1;
+                        }
+                        phase = sprite_sample_period;
+                    }
+                }
+                codes[sprite] = hold;
+                self.spr_sample_delay[sprite] = (self.spr_sample_delay[sprite] << 2) | hold;
+            }
+            self.spr_sample_phase[sprite] = phase;
+            self.spr_sample_hold[sprite] = hold;
+            self.spr_current_code[sprite] = hold;
+        }
+        self.sprite_runtime_beam_x = lores_x * 4 + 3;
+        codes
+    }
+
     /// Take all four samples of lores pixel `lores_x` at once, if no sprite
     /// has anything to show, load or shift. Returns whether it did.
     fn pass_quiet_lisa_sprite_tick(&mut self, lores_x: u32, sprite_sample_period: u8) -> bool {
@@ -2338,11 +2410,12 @@ impl DeniseOcs {
         let source_pixels_per_fb_pixel = source_pixels_per_output_call.clamp(1, 4);
         // The usual case: the line carries straight on from the last tick,
         // and no sprite has a pixel to show in this one.
-        let sprites_quiet = lisa
+        let sprites_carry_on = lisa
             && self.sprite_runtime_line_valid
             && self.sprite_runtime_beam_y == spr_beam_y
-            && self.sprite_runtime_beam_x + 1 == spr_beam_x * 4
-            && self.pass_quiet_lisa_sprite_tick(spr_beam_x, sprite_sample_period);
+            && self.sprite_runtime_beam_x + 1 == spr_beam_x * 4;
+        let sprites_quiet =
+            sprites_carry_on && self.pass_quiet_lisa_sprite_tick(spr_beam_x, sprite_sample_period);
         if sprites_quiet && self.lisa_playfield_is_clear() {
             self.pass_clear_lisa_playfield_tick(source_pixels_per_fb_pixel);
             let background = (self.bplcon4 >> 8) as u8;
@@ -2464,8 +2537,17 @@ impl DeniseOcs {
             (true, false) => 4,
             (false, _) => 1,
         };
+        let codes = (sprites_carry_on && !sprites_quiet)
+            .then(|| self.step_lisa_sprite_tick(spr_beam_x, sprite_sample_period));
         for i in 0..sprite_samples {
-            if lisa {
+            if let Some(codes) = &codes {
+                self.spr_current_code = codes[i];
+                if i != 0 && codes[i] == codes[i - 1] && sprite_gates[i] == sprite_gates[i - 1] {
+                    sprite_pixels[i] = sprite_pixels[i - 1];
+                    sprite_masks[i] = sprite_masks[i - 1];
+                    continue;
+                }
+            } else if lisa {
                 self.sync_lisa_sprite_sample(
                     spr_beam_x * 4 + i as u32,
                     spr_beam_y,
@@ -2529,6 +2611,7 @@ impl DeniseOcs {
         let mut quad_color_idx = [0u8; 4];
         let mut quad_is_sprite = [false; 4];
         let mut previous_source = 0;
+        let mut previous_sprite = 0;
         for i in 0..usize::from(output_samples_per_fb_pixel) {
             let source = if lisa {
                 i
@@ -2539,7 +2622,8 @@ impl DeniseOcs {
             let sprite = if lisa { i } else { 0 };
             // Equal inputs give equal colours, and latch the same collisions.
             if i != 0
-                && !any_sprite
+                && sprite_pixels[sprite] == sprite_pixels[previous_sprite]
+                && sprite_masks[sprite] == sprite_masks[previous_sprite]
                 && quad_samples[source] == quad_samples[previous_source]
                 && collision_samples[source] == collision_samples[previous_source]
                 && playfield_gates[i] == playfield_gates[i - 1]
@@ -2547,10 +2631,13 @@ impl DeniseOcs {
             {
                 quad_playfield_color_idx[i] = quad_playfield_color_idx[i - 1];
                 quad_color_idx[i] = quad_color_idx[i - 1];
+                quad_is_sprite[i] = quad_is_sprite[i - 1];
                 previous_source = source;
+                previous_sprite = sprite;
                 continue;
             }
             previous_source = source;
+            previous_sprite = sprite;
             let pf = if playfield_gates[i] {
                 let (raw, pf1, pf2) = quad_samples[source];
                 self.compose_playfield_pixel(raw, pf1, pf2, pf2_palette_offset)
@@ -2877,6 +2964,72 @@ mod tests {
     //! files.
 
     use super::*;
+
+    #[test]
+    fn a_sprite_tick_matches_four_single_samples() {
+        let mut seed = 0x1234_5678_9ABC_DEF1_u64;
+        let mut random = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 16
+        };
+        let mut shown = 0;
+        let mut whole = DeniseOcs::new();
+        whole.max_bitplanes = 8;
+        for _ in 0..400 {
+            whole.reset_sprite_line_runtime(50);
+            let period = [1, 2, 4][random() as usize % 3];
+            whole.spr_width = [16, 32, 64][random() as usize % 3];
+            for sprite in 0..8 {
+                whole.spr_armed[sprite] = random() % 4 != 0;
+                whole.spr_data[sprite] = random() << 32 | random() & 0xFFFF_FFFF;
+                whole.spr_datb[sprite] = random() << 32 | random() & 0xFFFF_FFFF;
+                whole.spr_pos[sprite] = random() as u16 & 0x3F;
+                whole.spr_pos_dirty[sprite] = true;
+                whole.spr_ctl[sprite] = random() as u16 & 0x99;
+            }
+            let mut single = whole.clone();
+            for lores_x in 0..100 {
+                if random() % 16 == 0 {
+                    let sprite = random() as usize % 8;
+                    let (armed, pos) = (random() % 2 == 0, random() as u16 & 0x7F);
+                    for denise in [&mut whole, &mut single] {
+                        denise.spr_armed[sprite] = armed;
+                        denise.spr_pos[sprite] = pos;
+                        denise.spr_pos_dirty[sprite] = true;
+                    }
+                }
+                let codes = whole.step_lisa_sprite_tick(lores_x, period);
+                for (index, codes) in codes.iter().enumerate() {
+                    single.step_lisa_sprite_sample(lores_x * 4 + index as u32, period);
+                    assert_eq!(*codes, single.spr_current_code);
+                    shown += usize::from(*codes != [0; 8]);
+                }
+                let state = |denise: &DeniseOcs| {
+                    (
+                        (denise.spr_shift_data, denise.spr_shift_datb),
+                        (denise.spr_shift_count, denise.spr_sample_hold),
+                        (denise.spr_sample_phase, denise.spr_sample_delay),
+                        (denise.spr_current_code, denise.spr_pos_display),
+                        denise.spr_pos_dirty,
+                    )
+                };
+                assert_eq!(state(&whole), state(&single));
+            }
+        }
+        assert!(shown > 10_000, "only {shown} samples showed a sprite");
+    }
+
+    #[test]
+    fn pixels_come_out_of_the_planes_top_bit_first() {
+        // Planes 1 and 8 of eight pixels: one bit each, first and last.
+        let planes = 0x80 | 0x01 << 56;
+        assert_eq!(
+            DeniseOcs::pixels_from_planes(planes),
+            [0x01, 0, 0, 0, 0, 0, 0, 0x80]
+        );
+    }
 
     #[test]
     fn aga_keeps_the_dual_playfield_index_with_ham_set() {
