@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.13](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-aga-v0.1.12...emu198x-commodore-denise-aga-v0.1.13) - 2026-12-26
+
+### Other
+
+- use `emu198x-commodore-denise-ocs` and `emu198x-commodore-denise-ecs` 0.1.12, which draw several pixels at once on the older chips; Lisa is unchanged
+
 ## [0.1.12](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-aga-v0.1.11...emu198x-commodore-denise-aga-v0.1.12) - 2026-12-26
 
 ### Performance
