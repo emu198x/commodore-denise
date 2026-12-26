@@ -210,6 +210,9 @@ enum PlayfieldId {
     Pf2,
 }
 
+/// Colour index, each playfield's code, and one bit for each plane.
+type PlayfieldSample = (usize, u8, u8, u8);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct PlayfieldPixel {
     visible_color_idx: usize,
@@ -1905,7 +1908,7 @@ impl DeniseOcs {
         &mut self,
         source_pixels: u8,
         ticks: usize,
-    ) -> Option<([(usize, u8, u8, u8); 17], usize)> {
+    ) -> Option<([PlayfieldSample; 17], usize)> {
         if !self.bitplane_groups_shift_together()
             || !self.bitplane_serial_phase.is_multiple_of(source_pixels)
             || self.bpl_shift_delay != [0; 8]
