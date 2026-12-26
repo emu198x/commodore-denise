@@ -1804,6 +1804,111 @@ impl DeniseOcs {
         samples
     }
 
+    /// How many of the next `limit` lores pixels pass before a waiting load
+    /// can be copied.
+    fn lisa_ticks_between_loads(&self, comparator_phase: u16, limit: usize) -> usize {
+        if !self.bpl_pending_copy_odd_planes && !self.bpl_pending_copy_even_planes {
+            return limit;
+        }
+        let (odd_scroll, even_scroll, _) = self.bplcon1_scrolls_for_current_mode();
+        let mask = self.bitplane_scroll_mask();
+        let until = |scroll: u8| usize::from(scroll.wrapping_sub(comparator_phase as u8) & mask);
+        limit.min(until(odd_scroll)).min(until(even_scroll))
+    }
+
+    /// Shift every plane through as many whole lores pixels as it can, up to
+    /// `ticks`, while no register runs out.
+    ///
+    /// Returns the serial sample held on entry, followed by one for each
+    /// source pixel shifted, and how many were shifted. The caller retains
+    /// the samples. `None` leaves everything as it was, for the tick-by-tick
+    /// path to handle.
+    fn shift_lisa_playfield_ticks(
+        &mut self,
+        source_pixels: u8,
+        ticks: usize,
+    ) -> Option<([(usize, u8, u8, u8); 17], usize)> {
+        if !self.bitplane_groups_shift_together()
+            || !self.bitplane_serial_phase.is_multiple_of(source_pixels)
+            || self.bpl_shift_delay != [0; 8]
+            || self.bpl_shift_count == [0; 8]
+        {
+            return None;
+        }
+        let lisa_32 = self.bitplane_fmode & 3 != 3;
+        let shown = self.num_bitplanes();
+        let mut count = 16;
+        for plane in 0..shown {
+            match self.bpl_shift_count[plane] {
+                // Lisa's 32-bit register takes a queued word at once.
+                0 if lisa_32 && self.bpl_fifo_len[plane] != 0 => return None,
+                0 => {}
+                left => count = count.min(usize::from(left)),
+            }
+        }
+        let per_tick = usize::from(source_pixels);
+        let count = ticks.min(count / per_tick) * per_tick;
+        if count == 0 {
+            return None;
+        }
+
+        // The next 16 bits of each plane, as one byte a plane in each half.
+        let mut halves = [0u64; 2];
+        for plane in 0..shown {
+            if !lisa_32 && self.bpl_shift_count[plane] == 0 {
+                continue;
+            }
+            let word = if !lisa_32 {
+                self.bpl_shift[plane]
+            } else if self.bitplane_fmode & 3 == 0 {
+                self.bpl_shift_32[plane] as u16
+            } else {
+                (self.bpl_shift_32[plane] >> 16) as u16
+            };
+            halves[0] |= u64::from(word >> 8) << (plane * 8);
+            halves[1] |= u64::from(word & 0xFF) << (plane * 8);
+            self.bpl_shift[plane] = (u32::from(self.bpl_shift[plane]) << count) as u16;
+            if lisa_32 {
+                self.bpl_shift_32[plane] <<= count;
+            }
+            self.bpl_shift_count[plane] = self.bpl_shift_count[plane].saturating_sub(count as u8);
+            if self.bpl_shift_count[plane] == 0
+                && let Some(word) = self.pop_bpl_fifo(plane)
+            {
+                self.bpl_shift[plane] = word;
+                self.bpl_shift_count[plane] = 16;
+            }
+        }
+        self.shift_count = self.bpl_shift_count.iter().copied().max().unwrap_or(0);
+
+        let bytes = halves.map(Self::pixels_from_planes);
+        let mut pixels = [self.bitplane_serial_sample; 17];
+        for (index, pixel) in pixels[1..=count].iter_mut().enumerate() {
+            let bits = bytes[index / 8][index % 8];
+            *pixel = (
+                usize::from(bits),
+                Self::playfield_code(bits),
+                Self::playfield_code(bits >> 1),
+                bits,
+            );
+        }
+        Some((pixels, count))
+    }
+
+    /// Turn eight pixels held as one byte a plane into one byte a pixel, first
+    /// pixel first. Transposes the 8 by 8 bit matrix in three swaps.
+    #[inline]
+    const fn pixels_from_planes(planes: u64) -> [u8; 8] {
+        let mut x = planes;
+        let mut swap = (x ^ (x >> 7)) & 0x00AA_00AA_00AA_00AA;
+        x ^= swap ^ (swap << 7);
+        swap = (x ^ (x >> 14)) & 0x0000_CCCC_0000_CCCC;
+        x ^= swap ^ (swap << 14);
+        swap = (x ^ (x >> 28)) & 0x0000_0000_F0F0_F0F0;
+        x ^= swap ^ (swap << 28);
+        x.to_be_bytes()
+    }
+
     /// Colour indices and collisions for a tick with no sprite pixel.
     fn compose_lisa_playfield_tick(
         &mut self,
@@ -1898,6 +2003,45 @@ impl DeniseOcs {
                 let comparator_phase = (beam_x as u16 + done as u16).wrapping_sub(1);
                 if self.shift_count == 0 && self.lisa_playfield_is_clear() {
                     break;
+                }
+                let ticks = self.lisa_ticks_between_loads(comparator_phase, limit - done);
+                if ticks != 0
+                    && let Some((pixels, count)) =
+                        self.shift_lisa_playfield_ticks(source_pixels, ticks)
+                {
+                    let mut colors = [0u8; 17];
+                    let first = usize::from(self.bitplane_serial_phase + source_pixels < 4);
+                    for index in 1 - first..=count {
+                        let sample = pixels[index];
+                        if last != Some(sample) {
+                            last = Some(sample);
+                            let (raw, pf1, pf2, mask) = sample;
+                            if playfield_open {
+                                color = self
+                                    .compose_playfield_pixel(raw, pf1, pf2, pf2_palette_offset)
+                                    .visible_color_idx
+                                    as u8;
+                            }
+                            self.latch_collisions(if sprites_open { mask } else { 0 }, 0);
+                        }
+                        colors[index] = color;
+                    }
+                    let ticks = count / usize::from(source_pixels);
+                    let mut shifted = usize::from(self.bitplane_serial_phase);
+                    let mut cursor = usize::from(self.bitplane_output_cursor);
+                    for tick in &mut out[done..done + ticks] {
+                        for color_out in tick {
+                            shifted += usize::from(source_pixels);
+                            *color_out = colors[shifted / 4];
+                            self.bitplane_output_stage[cursor / 16][cursor % 16] =
+                                pixels[shifted / 4];
+                            cursor = (cursor + 1) & 511;
+                        }
+                    }
+                    self.bitplane_output_cursor = cursor as u16;
+                    self.bitplane_serial_sample = pixels[count];
+                    done += ticks;
+                    continue;
                 }
                 let load_may_be_due = self.lisa_shift_load_may_be_due(comparator_phase);
                 let samples = if !load_may_be_due && self.bitplane_groups_shift_together() {
