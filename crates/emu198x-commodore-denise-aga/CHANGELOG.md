@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.12](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-aga-v0.1.11...emu198x-commodore-denise-aga-v0.1.12) - 2026-12-26
+
+### Performance
+
+- draw Lisa's bitplanes and sprites in fewer steps, through `emu198x-commodore-denise-ocs` 0.1.11, which this crate wraps
+
 ## [0.1.11](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-aga-v0.1.10...emu198x-commodore-denise-aga-v0.1.11) - 2026-12-25
 
 ### Performance
