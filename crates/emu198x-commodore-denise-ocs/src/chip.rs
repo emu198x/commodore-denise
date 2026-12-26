@@ -1024,7 +1024,13 @@ impl DeniseOcs {
             || beam_x <= self.sprite_runtime_beam_x
         {
             self.reset_sprite_line_runtime(beam_y);
-            for x in 0..=beam_x {
+            // Catch up a whole lores pixel at a time, then by samples.
+            for lores_x in 0..beam_x / 4 {
+                if !self.pass_quiet_lisa_sprite_tick(lores_x, sprite_sample_period) {
+                    self.step_lisa_sprite_tick(lores_x, sprite_sample_period);
+                }
+            }
+            for x in beam_x / 4 * 4..=beam_x {
                 self.step_lisa_sprite_sample(x, sprite_sample_period);
             }
         } else {
@@ -2990,6 +2996,7 @@ mod tests {
                 whole.spr_ctl[sprite] = random() as u16 & 0x99;
             }
             let mut single = whole.clone();
+            let mut replayed = whole.clone();
             for lores_x in 0..100 {
                 if random() % 16 == 0 {
                     let sprite = random() as usize % 8;
@@ -3017,6 +3024,23 @@ mod tests {
                 };
                 assert_eq!(state(&whole), state(&single));
             }
+            // Catching up from the start of a line gives the same state too.
+            let mut stepped = replayed.clone();
+            let last = random() as u32 % 400;
+            replayed.sprite_runtime_line_valid = false;
+            replayed.sync_lisa_sprite_sample(last, 50, period);
+            stepped.reset_sprite_line_runtime(50);
+            for x in 0..=last {
+                stepped.step_lisa_sprite_sample(x, period);
+            }
+            assert_eq!(replayed.spr_current_code, stepped.spr_current_code);
+            assert_eq!(replayed.spr_sample_phase, stepped.spr_sample_phase);
+            assert_eq!(replayed.spr_sample_hold, stepped.spr_sample_hold);
+            assert_eq!(replayed.spr_sample_delay, stepped.spr_sample_delay);
+            assert_eq!(replayed.spr_shift_count, stepped.spr_shift_count);
+            assert_eq!(replayed.spr_shift_data, stepped.spr_shift_data);
+            assert_eq!(replayed.spr_shift_datb, stepped.spr_shift_datb);
+            assert_eq!(replayed.sprite_runtime_beam_x, last);
         }
         assert!(shown > 10_000, "only {shown} samples showed a sprite");
     }
