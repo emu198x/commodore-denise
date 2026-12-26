@@ -9,6 +9,8 @@
 use serde::{Deserialize, Serialize};
 use serde_big_array::BigArray;
 
+mod steady;
+
 use crate::PAL_RASTER_FB_HEIGHT;
 use crate::RASTER_FB_WIDTH;
 use crate::debug::{

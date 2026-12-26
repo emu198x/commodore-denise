@@ -94,7 +94,8 @@ pub struct BlankingRegisters {
 /// Where a steady run starts, and the window levels that hold through it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SteadyRun {
-    /// Horizontal counter for the first pixel.
+    /// Horizontal counter for the first pixel. The run must end before the
+    /// counter wraps at 512.
     pub beam_x: u16,
     pub beam_y: u16,
     pub horizontal_window: bool,
@@ -423,6 +424,16 @@ pub trait DeniseChip:
 }
 
 impl DeniseChip for DeniseOcs {
+    fn output_steady_pixels(
+        &mut self,
+        run: SteadyRun,
+        _registers: BlankingRegisters,
+        out: &mut [u32],
+    ) -> (usize, bool) {
+        let limit = (out.len() / 2).min(Self::fixed_hblank_ticks_until_edge(run.beam_x));
+        Self::output_steady_run(self, |chip| chip, run, &mut out[..limit * 2]);
+        (limit, self.fixed_hblank_active())
+    }
     fn write_color_before_output_tick(&mut self, offset: u16, value: u16) -> bool {
         self.write_word(offset, value);
         true

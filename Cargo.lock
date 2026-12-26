@@ -59,6 +59,7 @@ name = "emu198x-commodore-denise-ecs"
 version = "0.1.11"
 dependencies = [
  "emu198x-commodore-denise-ocs",
+ "postcard",
  "serde",
 ]
 
@@ -66,6 +67,7 @@ dependencies = [
 name = "emu198x-commodore-denise-ocs"
 version = "0.1.11"
 dependencies = [
+ "postcard",
  "serde",
  "serde-big-array",
 ]
