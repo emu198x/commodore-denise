@@ -197,6 +197,15 @@ impl DeniseEcs {
         self.csync_blanking
     }
 
+    /// Whether every CSYNC stage holds the same level, so that advancing them
+    /// with that level routed changes nothing.
+    #[must_use]
+    pub fn csync_blanking_settled(&self) -> bool {
+        let stages = self.csync_blanking;
+        stages.half_cck_sample == stages.output_level
+            && stages.cck_samples == [stages.output_level; 3]
+    }
+
     /// Delayed external blanking selected by Denise-visible control bits.
     #[must_use]
     pub const fn programmed_hblank_active(&self) -> bool {

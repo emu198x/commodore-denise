@@ -1,6 +1,8 @@
 //! [`DeniseChip`] for ECS Super Denise.
 
-use emu198x_commodore_denise_ocs::{DeniseChip, DeniseOutputPixelDebug};
+use emu198x_commodore_denise_ocs::{
+    BlankingRegisters, DeniseChip, DeniseOcs, DeniseOutputPixelDebug, SteadyRun,
+};
 
 use crate::DeniseEcs;
 
@@ -11,6 +13,20 @@ impl DeniseChip for DeniseEcs {
     const RESETS_COUNTER_ON_EQUALISATION: bool = true;
     fn new() -> Self {
         DeniseEcs::new()
+    }
+    /// The caller must see that every blanking stage is settled at the level
+    /// Agnus routes: [`DeniseEcs::csync_blanking_settled`].
+    fn output_steady_pixels(
+        &mut self,
+        run: SteadyRun,
+        _registers: BlankingRegisters,
+        out: &mut [u32],
+    ) -> (usize, bool) {
+        if !self.output_selectors_settled() {
+            return (0, false);
+        }
+        DeniseOcs::output_steady_run(self, Self::as_inner_mut, run, out);
+        (out.len() / 2, self.programmed_hblank_active())
     }
     fn write_word(&mut self, offset: u16, val: u16) {
         // Route through the ECS-aware write so $106 (BPLCON3) lands
@@ -155,7 +171,7 @@ impl DeniseChip for DeniseEcs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use emu198x_commodore_denise_ocs::{DeniseOcs, HorizontalDiwComparatorPhase};
+    use emu198x_commodore_denise_ocs::HorizontalDiwComparatorPhase;
 
     #[test]
     fn ocs_and_ecs_use_current_tick_horizontal_diw_matches() {
