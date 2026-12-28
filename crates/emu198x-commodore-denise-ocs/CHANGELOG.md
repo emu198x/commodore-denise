@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ocs-v0.1.12...emu198x-commodore-denise-ocs-v0.2.0) - 2026-12-28
+
+### Performance
+
+- *(denise)* [**breaking**] drop the raster framebuffer nothing draws to
+
 ## [0.1.12](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ocs-v0.1.11...emu198x-commodore-denise-ocs-v0.1.12) - 2026-12-26
 
 ### Performance
