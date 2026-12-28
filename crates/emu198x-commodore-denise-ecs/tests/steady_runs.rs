@@ -19,10 +19,5 @@ fn a_steady_run_matches_the_pixels_output_one_at_a_time() {
         },
         registers: &[0x102, 0x104, 0x106, 0x098],
     };
-    steady_runs_match(&board, || {
-        let mut chip = DeniseEcs::new();
-        // This raster is 4.5 MB, unused here, and cloned with every run.
-        chip.as_inner_mut().framebuffer_raster = Vec::new();
-        chip
-    });
+    steady_runs_match(&board, DeniseEcs::new);
 }
