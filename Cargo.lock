@@ -46,7 +46,7 @@ checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "emu198x-commodore-denise-aga"
-version = "0.1.13"
+version = "0.2.0"
 dependencies = [
  "emu198x-commodore-denise-ecs",
  "emu198x-commodore-denise-ocs",
@@ -56,7 +56,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-commodore-denise-ecs"
-version = "0.1.12"
+version = "0.2.0"
 dependencies = [
  "emu198x-commodore-denise-ocs",
  "postcard",
@@ -65,7 +65,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-commodore-denise-ocs"
-version = "0.1.12"
+version = "0.2.0"
 dependencies = [
  "postcard",
  "serde",
