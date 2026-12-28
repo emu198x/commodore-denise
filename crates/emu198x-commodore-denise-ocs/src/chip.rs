@@ -1,24 +1,19 @@
 //! `DeniseOcs` — the OCS Denise chip core.
 //!
-//! Owns the bitplane shifter, sprite engine, palette resolution, and the
-//! raster framebuffer. The two impl blocks below are split for readability
-//! only: the first carries every register-write / shift / output entry
-//! point, while the second carries the viewport-extraction bridge that
-//! ties [`crate::viewport`] back to this chip's framebuffer.
+//! Owns the bitplane shifter, sprite engine and palette resolution. It keeps
+//! no picture: each output call returns its pixels for the board to store.
 
 use serde::{Deserialize, Serialize};
 use serde_big_array::BigArray;
 
 mod steady;
 
-use crate::PAL_RASTER_FB_HEIGHT;
-use crate::RASTER_FB_WIDTH;
 use crate::debug::{
     DeniseBitplaneDiagnosticSnapshot, DeniseDiagnosticSnapshot, DeniseOutputPixelDebug,
     DeniseShiftLoadDebug, DeniseShiftLoadPlaneDebug, DeniseSourcePixelDebug,
     DeniseSpriteDiagnosticSnapshot,
 };
-use crate::viewport::{ViewportImage, ViewportPreset};
+use crate::snapshot_layout::RemovedRaster;
 
 /// First line on which sprite DMA runs (HRM, "Sprite Hardware Details").
 const FIRST_SPRITE_DMA_LINE: u16 = 0x14;
@@ -61,11 +56,8 @@ pub struct DeniseOcs {
     /// AGA 256-entry 24-bit palette (0x00RRGGBB).
     #[serde(with = "BigArray")]
     pub palette_24: [u32; 256],
-    /// Full-raster framebuffer at superhires resolution, double-height for interlace.
-    /// Indexed as `[vpos * 2 + field_row] * RASTER_FB_WIDTH + hpos * 8 + sub`.
-    pub framebuffer_raster: Vec<u32>,
-    pub raster_fb_width: u32,
-    pub raster_fb_height: u32,
+    /// Holds the place of the removed raster framebuffer in old saved states.
+    removed_raster: RemovedRaster,
     /// Whether interlace mode (BPLCON0 LACE) is active.
     pub interlace_active: bool,
     /// Long frame flag — toggles each frame when interlace is active.
@@ -234,23 +226,12 @@ impl DeniseOcs {
         }
     }
 
-    /// Create a new Denise with PAL raster dimensions (default).
+    /// Create a new Denise in its power-on state.
     pub fn new() -> Self {
-        Self::new_with_raster_height(PAL_RASTER_FB_HEIGHT)
-    }
-
-    /// Create a new Denise with explicit raster buffer height.
-    pub fn new_with_raster_height(raster_fb_height: u32) -> Self {
-        Self::new_internal(raster_fb_height)
-    }
-
-    fn new_internal(raster_fb_height: u32) -> Self {
         Self {
             palette: [0; 32],
             palette_24: [0; 256],
-            framebuffer_raster: vec![0xFF000000; (RASTER_FB_WIDTH * raster_fb_height) as usize],
-            raster_fb_width: RASTER_FB_WIDTH,
-            raster_fb_height,
+            removed_raster: RemovedRaster,
             interlace_active: false,
             lof: true,
             fixed_hblank_active: false,
@@ -605,46 +586,6 @@ impl DeniseOcs {
         self.bpl_fetch_tail_len = [0; 8];
     }
 
-    /// Write a pixel to the full-raster framebuffer.
-    ///
-    /// Coordinates map directly from beam position:
-    /// - `hpos`: Agnus horizontal position (CCK, 0..226)
-    /// - `vpos`: Agnus vertical position (line, 0..311 PAL)
-    /// - `sub`: sub-CCK hires pixel offset (0..3)
-    /// - `argb32`: pre-composed ARGB32 color
-    ///
-    /// Non-interlaced mode writes the same pixel to both rows of the
-    /// double-height pair. Interlaced mode writes to one row per field.
-    pub fn write_raster_pixel(&mut self, hpos: u16, vpos: u16, sub: u8, argb32: u32) {
-        let fb_x = u32::from(hpos) * 8 + u32::from(sub);
-        if fb_x >= self.raster_fb_width {
-            return;
-        }
-        let row_base = u32::from(vpos) * 2;
-        if self.interlace_active {
-            let fb_y = if self.lof { row_base } else { row_base + 1 };
-            if fb_y >= self.raster_fb_height {
-                return;
-            }
-            let idx = (fb_y * self.raster_fb_width + fb_x) as usize;
-            if idx < self.framebuffer_raster.len() {
-                self.framebuffer_raster[idx] = argb32;
-            }
-        } else {
-            // Non-interlaced: write both rows of the double-height pair.
-            for offset in 0..2u32 {
-                let fb_y = row_base + offset;
-                if fb_y >= self.raster_fb_height {
-                    break;
-                }
-                let idx = (fb_y * self.raster_fb_width + fb_x) as usize;
-                if idx < self.framebuffer_raster.len() {
-                    self.framebuffer_raster[idx] = argb32;
-                }
-            }
-        }
-    }
-
     #[must_use]
     pub fn last_shift_load_debug(&self) -> DeniseShiftLoadDebug {
         self.last_shift_load_debug
@@ -658,9 +599,6 @@ impl DeniseOcs {
         DeniseDiagnosticSnapshot {
             palette_12: self.palette,
             palette_24: self.palette_24,
-            raster_width: self.raster_fb_width,
-            raster_height: self.raster_fb_height,
-            framebuffer_pixels: self.framebuffer_raster.len(),
             interlace_active: self.interlace_active,
             long_frame: self.lof,
             fixed_hblank_active: self.fixed_hblank_active,
@@ -2908,58 +2846,6 @@ impl DeniseOcs {
     }
 }
 
-impl DeniseOcs {
-    /// Extract a viewport from the raster framebuffer.
-    ///
-    /// Returns the cropped region at hires resolution. For non-interlaced
-    /// content, adjacent row pairs are identical; pass `deinterlace=true`
-    /// to take every other row (halving the height).
-    pub fn extract_viewport(
-        &self,
-        preset: ViewportPreset,
-        pal: bool,
-        deinterlace: bool,
-    ) -> ViewportImage {
-        let bounds = if pal {
-            preset.pal_bounds()
-        } else {
-            preset.ntsc_bounds()
-        };
-
-        let h_pixels = u32::from(bounds.h_end_cck - bounds.h_start_cck) * 8;
-        let v_lines = u32::from(bounds.v_end_line - bounds.v_start_line);
-        let raster_rows = v_lines * 2; // double-height buffer
-
-        let out_height = if deinterlace { v_lines } else { raster_rows };
-        let mut pixels = Vec::with_capacity((h_pixels * out_height) as usize);
-
-        let row_step = if deinterlace { 2u32 } else { 1u32 };
-        let fb_w = self.raster_fb_width;
-
-        for row_idx in 0..out_height {
-            let raster_row = u32::from(bounds.v_start_line) * 2 + row_idx * row_step;
-            let raster_x_start = u32::from(bounds.h_start_cck) * 8;
-
-            for px in 0..h_pixels {
-                let fb_x = raster_x_start + px;
-                let idx = (raster_row * fb_w + fb_x) as usize;
-                let color = self
-                    .framebuffer_raster
-                    .get(idx)
-                    .copied()
-                    .unwrap_or(0xFF000000);
-                pixels.push(color);
-            }
-        }
-
-        ViewportImage {
-            pixels,
-            width: h_pixels,
-            height: out_height,
-        }
-    }
-}
-
 impl Default for DeniseOcs {
     fn default() -> Self {
         Self::new()
@@ -3159,10 +3045,32 @@ mod tests {
         assert_eq!(first.sprites[2].position, 0x3456);
         assert_eq!(first.sprites[2].control, 0x789A);
         assert_eq!(first.sprites[2].data, 0x1122_3344_5566_7788);
-        assert_eq!(
-            first.framebuffer_pixels,
-            (first.raster_width * first.raster_height) as usize,
-        );
+    }
+
+    #[test]
+    fn a_save_reads_back_in_both_layouts_and_only_the_old_one_carries_the_raster() {
+        use crate::snapshot_layout::with_layout_before_raster_removal;
+
+        let mut denise = DeniseOcs::new();
+        denise.palette[3] = 0x0ABC;
+        denise.bplcon0 = 0x5200;
+        let state = denise.diagnostic_snapshot();
+
+        let now = postcard::to_allocvec(&denise).expect("encode");
+        assert!(now.len() < 16 * 1024, "{} bytes", now.len());
+        let old = with_layout_before_raster_removal(|| postcard::to_allocvec(&denise))
+            .expect("encode the old layout");
+        // Five bytes a pixel, then the count, width and height.
+        assert_eq!(old.len() - now.len(), 1816 * 624 * 5 + 3 + 2 + 2);
+
+        let restored: DeniseOcs = postcard::from_bytes(&now).expect("decode");
+        assert_eq!(restored.diagnostic_snapshot(), state);
+        let (restored, rest): (DeniseOcs, _) =
+            with_layout_before_raster_removal(|| postcard::take_from_bytes(&old))
+                .expect("decode the old layout");
+        assert_eq!(restored.diagnostic_snapshot(), state);
+        assert!(rest.is_empty());
+        assert_eq!(postcard::to_allocvec(&restored).expect("encode"), now);
     }
 
     #[test]

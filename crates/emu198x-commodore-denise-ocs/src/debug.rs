@@ -129,17 +129,12 @@ pub struct DeniseSpriteDiagnosticSnapshot {
 
 /// Complete read-only snapshot of the implemented OCS Denise rendering core.
 ///
-/// The framebuffer pixels themselves remain available through the existing
-/// framebuffer surface; this snapshot reports their dimensions and length
-/// while exposing all pipeline state that affects future output.
+/// It exposes all pipeline state that affects future output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeniseDiagnosticSnapshot {
     pub palette_12: [u16; 32],
     #[serde(with = "serde_big_array::BigArray")]
     pub palette_24: [u32; 256],
-    pub raster_width: u32,
-    pub raster_height: u32,
-    pub framebuffer_pixels: usize,
     pub interlace_active: bool,
     pub long_frame: bool,
     pub fixed_hblank_active: bool,

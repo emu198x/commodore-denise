@@ -66,7 +66,7 @@ of hardware.
 | Sprites and collision detection (OCS) | *Amiga Hardware Reference Manual*: 4-1, 4-5, 3-21, the sprite control figure and the CLXDAT table |
 | HAM, extra half-brite and dual playfield (OCS) | *Amiga Hardware Reference Manual*: 2-3, 3-10 and 3-18 |
 | BPLCON pipeline (OCS) | Earlier Denise code from an archive, kept as the specification. The header names no hardware source |
-| Shift-register load, raster framebuffer, register dispatch (OCS) | No source named in the test header |
+| Shift-register load, fixed blanking, register dispatch (OCS) | No source named in the test header |
 | Collision latch with BP7 and BP8 (AGA) | Truth tables from Minimig and WinUAE |
 | Dual-playfield offsets (AGA) | WinUAE and Minimig lookup tables |
 | Mid-line scroll (AGA) | FS-UAE |

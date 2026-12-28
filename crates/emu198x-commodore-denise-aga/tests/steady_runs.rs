@@ -61,8 +61,6 @@ fn ordinary_pixel(
 fn check(seed: u64) -> [usize; 2] {
     let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut lisa = DeniseAga::new();
-    // This raster is 4.5 MB, unused here, and cloned with every run.
-    lisa.as_inner_mut().as_inner_mut().framebuffer_raster = Vec::new();
     let mut registers = BlankingRegisters {
         bplcon0: 0x0200,
         hbstrt: 0,

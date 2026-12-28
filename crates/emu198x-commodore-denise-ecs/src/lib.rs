@@ -316,7 +316,6 @@ impl From<DeniseEcs> for InnerDeniseOcs {
 #[cfg(test)]
 mod tests {
     use super::{DeniseEcs, InnerDeniseOcs};
-    use emu198x_commodore_denise_ocs::{PAL_RASTER_FB_HEIGHT, RASTER_FB_WIDTH};
 
     fn prime_lowres_baseline(denise: &mut InnerDeniseOcs) {
         denise.set_palette(0, 0x000);
@@ -337,12 +336,8 @@ mod tests {
     }
 
     #[test]
-    fn wrapper_uses_ocs_raster_framebuffer_and_palette_baseline() {
+    fn wrapper_uses_ocs_palette_baseline() {
         let mut denise = DeniseEcs::new();
-        assert_eq!(
-            denise.framebuffer_raster.len(),
-            (RASTER_FB_WIDTH * PAL_RASTER_FB_HEIGHT) as usize
-        );
         assert_eq!(denise.palette[0], 0);
         assert_eq!(denise.bplcon3, 0);
 
@@ -476,10 +471,6 @@ mod tests {
         let inner = denise.into_inner();
 
         assert_eq!(inner.palette[3], 0x0789);
-        assert_eq!(
-            inner.framebuffer_raster.len(),
-            (RASTER_FB_WIDTH * PAL_RASTER_FB_HEIGHT) as usize
-        );
     }
 
     #[test]
@@ -496,7 +487,6 @@ mod tests {
 
         assert_eq!(ecs_dbg, ocs_dbg);
         assert_eq!(ecs.shift_count, ocs.shift_count);
-        assert_eq!(ecs.framebuffer_raster[0], ocs.framebuffer_raster[0]);
     }
 
     #[test]
