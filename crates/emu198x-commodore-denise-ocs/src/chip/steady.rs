@@ -132,7 +132,7 @@ impl DeniseOcs {
             let color = match last {
                 Some((held, color)) if held == bits => color,
                 _ => {
-                    self.latch_collisions(if sprites_open { bits } else { 0 }, 0);
+                    self.latch_collisions(sprites_open, bits, 0);
                     if playfield_open {
                         self.compose_playfield_pixel(
                             usize::from(bits),

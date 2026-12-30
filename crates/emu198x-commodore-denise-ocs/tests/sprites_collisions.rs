@@ -510,6 +510,25 @@ fn clxdat_is_read_and_clear() {
     assert_eq!(second, 0, "subsequent read returns 0 (read-clear)");
 }
 
+/// vAmigaTS `sprcollbrd1`: CLXCON asks for clear planes and the picture is
+/// solid, so only the border could match.
+#[test]
+fn playfields_collide_only_inside_the_display_window() {
+    let mut d = DeniseOcs::new();
+    d.bplcon0 = 0x1000;
+    d.clxcon = 0x0FC0; // every plane enabled, all expected clear
+    d.begin_beam_line();
+    d.bpl_data[0] = 0x8000;
+    d.trigger_shift_load();
+    d.output_pixel_with_beam_and_playfield_gate(0, 0, 0, 0, true);
+    assert_eq!(d.read_clxdat() & 1, 0, "plane 1 is set");
+    d.output_pixel_with_beam_and_playfield_gate(1, 0, 1, 0, false);
+    assert_eq!(d.read_clxdat() & 1, 0, "outside the window");
+    d.output_pixel_with_beam_and_playfield_gate(2, 0, 2, 0, true);
+    assert_eq!(d.read_clxdat() & 1, 1, "clear pixels inside it");
+    assert_eq!(d.read_clxdat() & 1, 0, "reading clears the bit");
+}
+
 #[test]
 fn clxcon_disables_bitplane_match_per_plane() {
     // CLXCON bits 11-6 = ENBP6..ENBP1 (enable match for that plane).
