@@ -1131,17 +1131,19 @@ impl DeniseOcs {
 
     /// Latch the collisions of one sample.
     ///
-    /// The playfields collide only inside the display window. Photographs of
-    /// an A500, A500+ and A1200 running vAmigaTS `sprcollbrd1` and
-    /// `sprcollbrd2` show CLXDAT bit 0 clear when CLXCON asks for clear
-    /// planes, which only the border could supply.
+    /// The playfields collide only inside the display window, on a line that
+    /// has had bitplane data. vAmigaTS `sprcollbrd1` and `sprcollbrd2` set
+    /// CLXCON to ask for clear planes, which only the border and the lines
+    /// with the bitplanes off could supply. Photographs of an A500, A500+ and
+    /// A1200 show CLXDAT bit 0 clear.
     fn latch_collisions(&mut self, window_open: bool, plane_bits_mask: u8, sprite_groups: u8) {
         let plane_bits_mask = if window_open { plane_bits_mask } else { 0 };
+        let playfield_shown = window_open && self.sprite_bpl1dat_enabled;
         if sprite_groups == 0 {
             // Without a sprite only the playfield-to-playfield bit can be
             // set, and it needs both plane groups to match.
             self.clxdat |=
-                u16::from(window_open && self.clxcon_planes_match(plane_bits_mask, 0xFF));
+                u16::from(playfield_shown && self.clxcon_planes_match(plane_bits_mask, 0xFF));
             return;
         }
         let even_bitplanes_match = self.clxcon_bitplane_match(plane_bits_mask, true);
@@ -1151,7 +1153,7 @@ impl DeniseOcs {
         let odd_bitplanes_match = self.clxcon_bitplane_match(plane_bits_mask, false)
             && (self.bplcon0 & 0x0400 != 0 || even_bitplanes_match);
         let mut bits = 0u16;
-        if window_open && odd_bitplanes_match && even_bitplanes_match {
+        if playfield_shown && odd_bitplanes_match && even_bitplanes_match {
             bits |= 1 << 0;
         }
 

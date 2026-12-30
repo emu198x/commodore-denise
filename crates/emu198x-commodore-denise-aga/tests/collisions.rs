@@ -203,7 +203,10 @@ fn clear_playfields_collide_only_inside_the_display_window() {
     let mut denise = DeniseAga::new();
     denise.set_bplcon0(1);
     denise.begin_beam_line();
-    for (x, open) in [(0, false), (1, false), (2, true), (3, false)] {
+    denise.output_pixel_with_beam_sprite_coords(0, 0, 0, 0, 0, 0, true);
+    assert_eq!(denise.read_clxdat() & 1, 0, "no bitplane data yet");
+    denise.enable_sprites_from_bpl1dat();
+    for (x, open) in [(1, false), (2, true), (3, false)] {
         denise.output_pixel_with_beam_sprite_coords(x, 0, x, 0, x, 0, open);
         assert_eq!(denise.read_clxdat() & 1, u16::from(open), "pixel {x}");
     }
