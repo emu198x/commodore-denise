@@ -1129,11 +1129,19 @@ impl DeniseOcs {
         (plane_bits_mask ^ expected_planes) & enabled_planes & group_mask == 0
     }
 
-    fn latch_collisions(&mut self, plane_bits_mask: u8, sprite_groups: u8) {
+    /// Latch the collisions of one sample.
+    ///
+    /// The playfields collide only inside the display window. Photographs of
+    /// an A500, A500+ and A1200 running vAmigaTS `sprcollbrd1` and
+    /// `sprcollbrd2` show CLXDAT bit 0 clear when CLXCON asks for clear
+    /// planes, which only the border could supply.
+    fn latch_collisions(&mut self, window_open: bool, plane_bits_mask: u8, sprite_groups: u8) {
+        let plane_bits_mask = if window_open { plane_bits_mask } else { 0 };
         if sprite_groups == 0 {
             // Without a sprite only the playfield-to-playfield bit can be
             // set, and it needs both plane groups to match.
-            self.clxdat |= u16::from(self.clxcon_planes_match(plane_bits_mask, 0xFF));
+            self.clxdat |=
+                u16::from(window_open && self.clxcon_planes_match(plane_bits_mask, 0xFF));
             return;
         }
         let even_bitplanes_match = self.clxcon_bitplane_match(plane_bits_mask, true);
@@ -1143,7 +1151,7 @@ impl DeniseOcs {
         let odd_bitplanes_match = self.clxcon_bitplane_match(plane_bits_mask, false)
             && (self.bplcon0 & 0x0400 != 0 || even_bitplanes_match);
         let mut bits = 0u16;
-        if odd_bitplanes_match && even_bitplanes_match {
+        if window_open && odd_bitplanes_match && even_bitplanes_match {
             bits |= 1 << 0;
         }
 
@@ -1730,8 +1738,9 @@ impl DeniseOcs {
     }
 
     /// Advance the serial clocks and retained history over four clear
-    /// samples, latching the collisions that clear bitplanes can cause.
-    fn pass_clear_lisa_playfield_tick(&mut self, source_pixels: u8) {
+    /// samples, latching the collisions that clear bitplanes can cause if the
+    /// window is open for any of them.
+    fn pass_clear_lisa_playfield_tick(&mut self, source_pixels: u8, window_open: bool) {
         for phase in [
             &mut self.bitplane_serial_phase,
             &mut self.bitplane_serial_phase_even,
@@ -1748,8 +1757,7 @@ impl DeniseOcs {
             self.bitplane_output_stage[cursor / 16][cursor % 16] = (0, 0, 0, 0);
             self.bitplane_output_cursor = (self.bitplane_output_cursor + 1) & 511;
         }
-        // A closed window compares as clear planes too, so all four agree.
-        self.latch_collisions(0, 0);
+        self.latch_collisions(window_open, 0, 0);
     }
 
     /// Clock Lisa's serializers through 35 ns sample `index` of a lores pixel,
@@ -1955,7 +1963,7 @@ impl DeniseOcs {
                     .compose_playfield_pixel(raw, pf1, pf2, pf2_palette_offset)
                     .visible_color_idx as u8;
             }
-            self.latch_collisions(if sprite_gates[i] { mask } else { 0 }, 0);
+            self.latch_collisions(sprite_gates[i], mask, 0);
         }
         colors
     }
@@ -2009,7 +2017,7 @@ impl DeniseOcs {
         };
         let clear = self.lisa_playfield_is_clear();
         let done = if clear {
-            self.pass_clear_lisa_playfield_ticks(source_pixels, limit);
+            self.pass_clear_lisa_playfield_ticks(source_pixels, limit, sprites_open);
             out[0] = [if playfield_open {
                 (self.bplcon4 >> 8) as u8
             } else {
@@ -2043,7 +2051,7 @@ impl DeniseOcs {
                                     .visible_color_idx
                                     as u8;
                             }
-                            self.latch_collisions(if sprites_open { mask } else { 0 }, 0);
+                            self.latch_collisions(sprites_open, mask, 0);
                         }
                         colors[index] = color;
                     }
@@ -2086,7 +2094,7 @@ impl DeniseOcs {
                                 .compose_playfield_pixel(raw, pf1, pf2, pf2_palette_offset)
                                 .visible_color_idx as u8;
                         }
-                        self.latch_collisions(if sprites_open { mask } else { 0 }, 0);
+                        self.latch_collisions(sprites_open, mask, 0);
                     }
                     *color_out = color;
                 }
@@ -2104,9 +2112,14 @@ impl DeniseOcs {
     }
 
     /// [`Self::pass_clear_lisa_playfield_tick`] for `ticks` lores pixels.
-    fn pass_clear_lisa_playfield_ticks(&mut self, source_pixels: u8, ticks: usize) {
+    fn pass_clear_lisa_playfield_ticks(
+        &mut self,
+        source_pixels: u8,
+        ticks: usize,
+        window_open: bool,
+    ) {
         // One tick leaves the serial clocks where every later one does.
-        self.pass_clear_lisa_playfield_tick(source_pixels);
+        self.pass_clear_lisa_playfield_tick(source_pixels, window_open);
         let more = (ticks - 1) * 4;
         for offset in 0..more.min(512) {
             let cursor = (usize::from(self.bitplane_output_cursor) + offset) & 511;
@@ -2366,7 +2379,10 @@ impl DeniseOcs {
         let sprites_quiet =
             sprites_carry_on && self.pass_quiet_lisa_sprite_tick(spr_beam_x, sprite_sample_period);
         if sprites_quiet && self.lisa_playfield_is_clear() {
-            self.pass_clear_lisa_playfield_tick(source_pixels_per_fb_pixel);
+            self.pass_clear_lisa_playfield_tick(
+                source_pixels_per_fb_pixel,
+                sprite_gates.contains(&true),
+            );
             let background = (self.bplcon4 >> 8) as u8;
             let colors = playfield_gates.map(|open| if open { background } else { 0 });
             return DeniseOutputPixelDebug {
@@ -2599,11 +2615,8 @@ impl DeniseOcs {
             // Preserve the existing collision window while allowing an
             // external BPL1DAT write to reach the playfield output.
             self.latch_collisions(
-                if sprite_gates[i] {
-                    collision_samples[source]
-                } else {
-                    0
-                },
+                sprite_gates[i],
+                collision_samples[source],
                 sprite_masks[sprite],
             );
             let (color, is_sprite) = resolve_sprite_priority(&pf, &sprite_pixels[sprite]);

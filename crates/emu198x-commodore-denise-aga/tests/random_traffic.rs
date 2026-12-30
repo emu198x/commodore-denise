@@ -5,42 +5,45 @@
 //! colour. These fingerprints were recorded from the published crates before
 //! those paths existed (AGA 0.1.9, ECS and OCS 0.1.8), so a difference is a
 //! change in output: re-record only for a deliberate accuracy fix.
+//!
+//! They were re-recorded when CLXDAT bit 0 stopped latching outside the
+//! display window. Every pixel and every other collision bit was unchanged.
 
 use emu198x_commodore_denise_aga::DeniseAga;
 use emu198x_commodore_denise_ecs::DeniseEcs;
 use emu198x_commodore_denise_ocs::{DeniseChip, DeniseOcs};
 
 const LISA: [u64; 8] = [
-    0x3DA8_51B6_55AD_FA54,
-    0xA4D7_B803_759F_89BD,
-    0x9E84_6547_8D0C_BFA8,
-    0x70AB_7D76_D4DB_8D85,
-    0xFCE8_FCD6_4AFE_7339,
-    0x36B9_A576_85C0_5C9C,
-    0xCC00_87F7_85F8_AC35,
-    0xC71E_E559_6CA0_64F2,
+    0x1B32_7260_6632_84A5,
+    0xF5AD_5A82_FED7_5028,
+    0x3C63_9F45_8BDE_FCE5,
+    0x7608_A22B_18EE_52F4,
+    0x1FA1_6BA1_3E0B_0294,
+    0xC71D_1A5C_1650_F785,
+    0x4F8C_F68F_3897_9660,
+    0x34FF_1FF0_E813_1BDB,
 ];
 
 const SUPER_DENISE: [u64; 8] = [
-    0x8D2B_FB32_9BA2_0E20,
-    0x6FE1_1937_AEF1_1D40,
-    0x2D79_71B0_FC47_5DDC,
-    0xB594_4458_105E_97E1,
-    0x7717_5300_0324_362D,
-    0x5F4A_0818_8885_15DF,
-    0x49F9_4EC7_23A9_DF7C,
-    0x8176_DEF7_79A3_4A01,
+    0xD7CA_AD16_B1E6_ABA5,
+    0xF67E_8271_CC03_4F55,
+    0x4B5C_6095_D05E_9A99,
+    0x12D4_FF4C_2A79_CE70,
+    0x3422_8B29_6A95_2F9C,
+    0x5B0C_DD77_3F8A_4002,
+    0x03E8_FAE8_DA68_51E4,
+    0xF32D_BABF_A2F1_A320,
 ];
 
 const OCS_DENISE: [u64; 8] = [
-    0xAEC1_4BEA_8E58_EEC9,
-    0x4819_0E5E_1FA9_4D7C,
-    0x1911_6BA8_4DE4_5660,
-    0x3437_FB9F_33F9_DC80,
-    0x7717_5300_0324_362D,
-    0x5F4A_0818_8885_15DF,
-    0xA760_D41B_21D8_B60A,
-    0x8E5B_5E2F_EF7F_8DB5,
+    0x4C58_4498_7440_8EC4,
+    0x03B8_83BF_D2D6_4C21,
+    0x1C4E_58E2_C045_3F7D,
+    0x53EC_FC2C_3FFE_FAF1,
+    0x3422_8B29_6A95_2F9C,
+    0x5B0C_DD77_3F8A_4002,
+    0x77C0_F5B0_070D_1F02,
+    0x50D1_FC8B_5EEE_02EC,
 ];
 
 /// Xorshift, so that the traffic is the same on every host.
