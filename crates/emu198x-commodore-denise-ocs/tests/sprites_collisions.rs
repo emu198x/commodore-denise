@@ -44,7 +44,7 @@ fn with_clear_playfield() -> DeniseOcs {
     d
 }
 
-/// Open the BPL1DAT sprite latch, then retire the queued bitplane copy so
+/// Open the BPL1DAT sprite and collision latch, then retire the queued bitplane copy so
 /// direct-shifter fixtures can seed their live state without it being replaced.
 fn enable_sprites_for_direct_fixture(d: &mut DeniseOcs) {
     d.queue_shift_load_from_bpl1dat();
@@ -495,6 +495,7 @@ fn clxdat_is_read_and_clear() {
     d.set_palette(3, 0x0F0);
 
     d.begin_beam_line();
+    enable_sprites_for_direct_fixture(&mut d);
     d.bpl_data[0] = 0x8000;
     d.bpl_data[1] = 0x8000;
     d.trigger_shift_load();
@@ -518,6 +519,7 @@ fn playfields_collide_only_inside_the_display_window() {
     d.bplcon0 = 0x1000;
     d.clxcon = 0x0FC0; // every plane enabled, all expected clear
     d.begin_beam_line();
+    enable_sprites_for_direct_fixture(&mut d);
     d.bpl_data[0] = 0x8000;
     d.trigger_shift_load();
     d.output_pixel_with_beam_and_playfield_gate(0, 0, 0, 0, true);
@@ -527,6 +529,10 @@ fn playfields_collide_only_inside_the_display_window() {
     d.output_pixel_with_beam_and_playfield_gate(2, 0, 2, 0, true);
     assert_eq!(d.read_clxdat() & 1, 1, "clear pixels inside it");
     assert_eq!(d.read_clxdat() & 1, 0, "reading clears the bit");
+
+    d.begin_beam_line();
+    d.output_pixel_with_beam_and_playfield_gate(0, 1, 0, 1, true);
+    assert_eq!(d.read_clxdat() & 1, 0, "a line with no bitplane data");
 }
 
 #[test]
@@ -547,6 +553,7 @@ fn clxcon_disables_bitplane_match_per_plane() {
     d.clxcon = (1 << 7) | (1 << 6) | 1;
 
     d.begin_beam_line();
+    enable_sprites_for_direct_fixture(&mut d);
     d.bpl_data[0] = 0x8000; // plane 0 set
     d.bpl_data[1] = 0x0000; // plane 1 clear
     d.trigger_shift_load();
@@ -564,6 +571,7 @@ fn clxcon_disables_bitplane_match_per_plane() {
     d.clxcon = 1 << 7; // ENBP1 clear, MVBP1/MVBP2=0
 
     d.begin_beam_line();
+    enable_sprites_for_direct_fixture(&mut d);
     d.bpl_data[0] = 0x8000; // plane 0 set
     d.bpl_data[1] = 0x0000;
     d.trigger_shift_load();
