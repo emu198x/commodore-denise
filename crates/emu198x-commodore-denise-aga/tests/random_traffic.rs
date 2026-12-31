@@ -8,6 +8,10 @@
 //!
 //! They were re-recorded when CLXDAT bit 0 stopped latching outside the
 //! display window. Every pixel and every other collision bit was unchanged.
+//!
+//! Super Denise's were re-recorded when super-hires began to load a word every
+//! four lores pixels and to pair its colours (emu198x/emu198x#2498). With
+//! BPLCON0 bit 6 held clear, the traffic gave the same output as before.
 
 use emu198x_commodore_denise_aga::DeniseAga;
 use emu198x_commodore_denise_ecs::DeniseEcs;
@@ -26,13 +30,13 @@ const LISA: [u64; 8] = [
 
 const SUPER_DENISE: [u64; 8] = [
     0xD7CA_AD16_B1E6_ABA5,
-    0xF67E_8271_CC03_4F55,
-    0x4B5C_6095_D05E_9A99,
-    0x12D4_FF4C_2A79_CE70,
+    0x2370_52E3_EBA6_5B18,
+    0xCD8D_48A9_5E79_9651,
+    0x42FB_2012_8CEF_FF96,
     0x3422_8B29_6A95_2F9C,
     0x5B0C_DD77_3F8A_4002,
-    0x03E8_FAE8_DA68_51E4,
-    0xF32D_BABF_A2F1_A320,
+    0xB99F_52BC_D73A_222B,
+    0xFD40_C08E_EF28_336A,
 ];
 
 const OCS_DENISE: [u64; 8] = [

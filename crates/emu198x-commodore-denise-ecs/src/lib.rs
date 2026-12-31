@@ -11,6 +11,8 @@ mod denise_chip;
 pub use emu198x_commodore_denise_ocs::DeniseOcs as InnerDeniseOcs;
 
 const BPLCON0_SHRES: u16 = 0x0040;
+const BPLCON0_DBLPF: u16 = 0x0400;
+const BPLCON0_HAM: u16 = 0x0800;
 const BPLCON0_BPLHWRM: u16 = 0x0020;
 const BPLCON0_SPRHWRM: u16 = 0x0010;
 const BPLCON3_BRDRBLNK: u16 = 0x0020;
@@ -218,6 +220,53 @@ impl DeniseEcs {
     #[must_use]
     pub const fn shres_enabled(&self) -> bool {
         (self.inner.bplcon0 & BPLCON0_SHRES) != 0
+    }
+
+    /// Whether super-hires colours use the paired registers.
+    ///
+    /// HAM is "incompatible" with super-hires and dual playfield
+    /// "compatible" (Amiga Hardware Reference Manual, 3rd edition, 1991,
+    /// Appendix C), but neither the manual nor a photograph shows which
+    /// registers they select, so both keep the ordinary lookup.
+    #[must_use]
+    pub(crate) const fn superhires_colors_paired(&self) -> bool {
+        self.shres_enabled() && self.inner.bplcon0 & (BPLCON0_HAM | BPLCON0_DBLPF) == 0
+    }
+
+    /// Resolve the four super-hires samples of one lores pixel.
+    ///
+    /// Super Denise cannot look up a colour for each 35 ns pixel, so one
+    /// register serves two of them. Bits 0-1 of its number are the first
+    /// pixel's code and bits 2-3 the second's; bit 4 is set for sprites. The
+    /// first pixel shows the upper two bits of each gun and the second the
+    /// lower two (Amiga Hardware Reference Manual, 3rd edition, 1991,
+    /// Appendix C, "SuperHires Mode and the Denise Color Registers").
+    ///
+    /// The two pixels are not neighbours: pixel 0 pairs with 2, and 1 with 3.
+    /// The A500+ photographs in vAmigaTS Denise/Modes/shres show both parts.
+    /// In `shres00` the plane 1 pattern 1100 is solid COLOR01, which pairs of
+    /// neighbours cannot give. In `shramp1` to `shramp6` a flat colour has
+    /// stripes four super-hires pixels apart only when the two halves of its
+    /// register differ, so the halves cover two pixels each.
+    pub(crate) fn resolve_superhires_samples(
+        &self,
+        playfield_color_idx: [u8; 4],
+        output_color_idx: [u8; 4],
+        is_sprite: [bool; 4],
+    ) -> [u32; 4] {
+        std::array::from_fn(|sample| {
+            let sprite = is_sprite[sample];
+            let code = |at: usize| match (sprite, is_sprite[at]) {
+                (true, true) => usize::from(output_color_idx[at] & 3),
+                (true, false) => 0,
+                (false, _) => usize::from(playfield_color_idx[at] & 3),
+            };
+            let first = sample & 1;
+            let register = usize::from(sprite) << 4 | code(first + 2) << 2 | code(first);
+            let color = self.inner.palette[register];
+            let half = if sample < 2 { color >> 2 } else { color } & 0x0333;
+            InnerDeniseOcs::rgb12_to_argb32(half << 2 | half)
+        })
     }
 
     /// Whether ECS bitplane hardware wrap mode is requested in BPLCON0.

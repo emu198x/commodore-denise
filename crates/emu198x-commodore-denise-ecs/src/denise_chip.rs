@@ -22,7 +22,9 @@ impl DeniseChip for DeniseEcs {
         _registers: BlankingRegisters,
         out: &mut [u32],
     ) -> (usize, bool) {
-        if !self.output_selectors_settled() {
+        // Super-hires needs all four samples of a lores pixel at once to
+        // choose its colours, which only the ordinary path provides.
+        if self.shres_enabled() || !self.output_selectors_settled() {
             return (0, false);
         }
         DeniseOcs::output_steady_run(self, Self::as_inner_mut, run, out);
@@ -122,6 +124,31 @@ impl DeniseChip for DeniseEcs {
     }
     fn resolve_color_rgb12(&mut self, color_idx: u8) -> u16 {
         DeniseEcs::resolve_color_rgb12(self, color_idx)
+    }
+    fn resolve_output_samples_argb(
+        &mut self,
+        playfield_color_idx: [u8; 4],
+        output_color_idx: [u8; 4],
+        is_sprite: [bool; 4],
+        samples: usize,
+    ) -> [u32; 4] {
+        if samples == 4 && self.superhires_colors_paired() {
+            return self.resolve_superhires_samples(
+                playfield_color_idx,
+                output_color_idx,
+                is_sprite,
+            );
+        }
+        let mut pixels = [0xFF00_0000; 4];
+        for (sample, pixel) in pixels.iter_mut().enumerate().take(samples) {
+            *pixel = self.resolve_output_sample_argb(
+                playfield_color_idx[sample],
+                output_color_idx[sample],
+                is_sprite[sample],
+                sample as u8,
+            );
+        }
+        pixels
     }
     fn advance_register_output_pipeline(&mut self) {
         self.advance_output_selector_pipeline();
