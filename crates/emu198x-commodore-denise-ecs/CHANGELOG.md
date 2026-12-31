@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.3](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ecs-v0.2.2...emu198x-commodore-denise-ecs-v0.2.3) - 2026-12-31
+
+### Fixed
+
+- draw super-hires sprites at their real width on ECS
+- show super-hires screens whole and in the right colours on ECS
+
 ## [0.2.0](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ecs-v0.1.12...emu198x-commodore-denise-ecs-v0.2.0) - 2026-12-28
 
 ### Performance
