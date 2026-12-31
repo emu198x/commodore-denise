@@ -10,8 +10,9 @@
 //! display window. Every pixel and every other collision bit was unchanged.
 //!
 //! Super Denise's were re-recorded when super-hires began to load a word every
-//! four lores pixels and to pair its colours (emu198x/emu198x#2498). With
-//! BPLCON0 bit 6 held clear, the traffic gave the same output as before.
+//! four lores pixels and to pair its colours (emu198x/emu198x#2498), and again
+//! when its sprites took their super-hires width. With BPLCON0 bit 6 held clear,
+//! the traffic gave the same output as before both times.
 
 use emu198x_commodore_denise_aga::DeniseAga;
 use emu198x_commodore_denise_ecs::DeniseEcs;
@@ -29,13 +30,13 @@ const LISA: [u64; 8] = [
 ];
 
 const SUPER_DENISE: [u64; 8] = [
-    0xD7CA_AD16_B1E6_ABA5,
-    0x2370_52E3_EBA6_5B18,
-    0xCD8D_48A9_5E79_9651,
+    0x21BE_346E_ADF4_5D5D,
+    0x85B5_8D5C_CE2A_AD0B,
+    0x6FB3_54D7_D239_C03A,
     0x42FB_2012_8CEF_FF96,
     0x3422_8B29_6A95_2F9C,
-    0x5B0C_DD77_3F8A_4002,
-    0xB99F_52BC_D73A_222B,
+    0xA307_EB5B_4F63_E3AA,
+    0x2F29_1621_E3D9_A15F,
     0xFD40_C08E_EF28_336A,
 ];
 

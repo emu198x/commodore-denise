@@ -175,6 +175,64 @@ fn sprites_use_the_upper_sixteen_registers() {
     }
 }
 
+/// The sprite codes of 24 lores pixels, two samples to a 70 ns pixel, with
+/// `sprite` at lores 16 and the display window open throughout.
+fn sprite_line(bplcon0: u16, sprite: usize, data: u16) -> Vec<bool> {
+    let mut denise = chip(bplcon0);
+    DeniseChip::write_word(&mut denise, 0x0104, 0x0024);
+    denise.write_sprite_pos(sprite, 0x0008);
+    denise.write_sprite_ctl(sprite, 0);
+    denise.write_sprite_datb(sprite, 0);
+    denise.write_sprite_data(sprite, data);
+    denise.enable_sprites_from_bpl1dat();
+    (0..48)
+        .flat_map(|x| {
+            let dbg = output(&mut denise, x, true);
+            let shown = dbg.quad_is_sprite;
+            match dbg.output_samples_per_fb_pixel {
+                4 => {
+                    assert_eq!((shown[0], shown[2]), (shown[1], shown[3]));
+                    [shown[0], shown[2]]
+                }
+                _ => [shown[0]; 2],
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_sprite_pixel_lasts_half_a_lores_pixel() {
+    // spralign draws $F0F0 in lores and $FF00 in super-hires over the same
+    // stripes. The A500+ covers one stripe in super-hires where it covers two
+    // in lores, and both start at the same place.
+    let at = |line: &[bool]| line.iter().position(|&shown| shown);
+    let lores = sprite_line(0x1200, 0, 0xF0F0);
+    let shres = sprite_line(SHRES_1_PLANE, 0, 0xFF00);
+    assert_eq!(lores.iter().filter(|&&shown| shown).count(), 16);
+    assert_eq!(shres.iter().filter(|&&shown| shown).count(), 8);
+    assert_eq!(at(&shres), at(&lores));
+
+    let start = at(&shres).expect("the sprite shows");
+    let word = 0xA5C3_u16;
+    let sent: Vec<bool> = (0..16).rev().map(|bit| word >> bit & 1 != 0).collect();
+    assert_eq!(
+        sprite_line(SHRES_1_PLANE, 0, word)[start..start + 16],
+        sent[..]
+    );
+}
+
+#[test]
+fn only_sprites_0_to_3_show() {
+    // spralign spaces eight sprites along the line and diwclip1 puts sprites
+    // 4 to 7 at the right. Neither photograph shows any of those four.
+    for sprite in 0..8 {
+        let shown = |bplcon0| sprite_line(bplcon0, sprite, 0xFFFF).contains(&true);
+        assert!(shown(0x1200), "sprite {sprite} in lores");
+        assert!(shown(0x9200), "sprite {sprite} in hires");
+        assert_eq!(shown(SHRES_1_PLANE), sprite < 4, "sprite {sprite}");
+    }
+}
+
 #[test]
 fn the_border_shows_both_halves_of_color00() {
     let mut denise = chip(SHRES_1_PLANE);
