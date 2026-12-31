@@ -148,6 +148,8 @@ pub struct DeniseOcs {
     pub spr_width: u8,
     spr_current_code: [u8; 8],
     /// Lisa's retained serial sprite code, before priority and collision.
+    /// On Super Denise in super-hires, the first of the lores pixel's two
+    /// sprite codes; `spr_current_code` is then the second.
     spr_output_stage: [u8; 8],
     /// Lisa's independent 35 ns serializer: held code, clock countdown and
     /// saved output history. The load stage lasts one lores period; the
@@ -724,6 +726,27 @@ impl DeniseOcs {
         self.sprite_runtime_beam_y = beam_y;
     }
 
+    /// Whether Super Denise is drawing super-hires sprites, whose pixels last
+    /// 70 ns instead of 140. OCS Denise never holds BPLCON0 bit 6, and Lisa
+    /// has its own sprite clock.
+    const fn superhires_sprites(&self) -> bool {
+        self.max_bitplanes != 8 && self.bplcon0 & 0x0040 != 0
+    }
+
+    /// Take the next pixel out of a sprite's serial shifter.
+    fn shift_sprite_code(&mut self, sprite: usize) -> u8 {
+        if self.spr_shift_count[sprite] == 0 {
+            return 0;
+        }
+        let msb = u32::from(self.spr_width) - 1;
+        let lo = (self.spr_shift_data[sprite] >> msb) & 1;
+        let hi = (self.spr_shift_datb[sprite] >> msb) & 1;
+        self.spr_shift_data[sprite] <<= 1;
+        self.spr_shift_datb[sprite] <<= 1;
+        self.spr_shift_count[sprite] -= 1;
+        (lo | (hi << 1)) as u8
+    }
+
     fn step_sprite_runtime_one_pixel(&mut self, beam_x: u32) {
         // Propagate position writes with a 1-pixel pipeline delay:
         // the display comparator uses spr_pos_display which trails spr_pos.
@@ -738,9 +761,17 @@ impl DeniseOcs {
         // every sprite pixel two lores pixels wide — invisible until the
         // first DMA-driven sprite (the Workbench pointer) rendered and
         // showed up double-width. gap #162.
+        //
+        // Super-hires on Super Denise is the exception. The A500+ photographs
+        // of vAmigaTS `spralign` and `diwclip1` to `diwclip8` show sprites 0
+        // to 3 at half the width, and sprites 4 to 7 not at all.
+        let superhires = self.superhires_sprites();
         self.spr_current_code = [0; 8];
+        if superhires {
+            self.spr_output_stage = [0; 8];
+        }
         for sprite in 0..8usize {
-            if !self.spr_armed[sprite] {
+            if !self.spr_armed[sprite] || (superhires && sprite >= 4) {
                 self.spr_shift_count[sprite] = 0;
                 continue;
             }
@@ -780,15 +811,11 @@ impl DeniseOcs {
                 continue;
             }
 
-            // Output the current MSB, then advance one lores pixel.
-            let msb = u32::from(self.spr_width) - 1;
-            let lo = (self.spr_shift_data[sprite] >> msb) & 1;
-            let hi = (self.spr_shift_datb[sprite] >> msb) & 1;
-            self.spr_current_code[sprite] = (lo | (hi << 1)) as u8;
-
-            self.spr_shift_data[sprite] <<= 1;
-            self.spr_shift_datb[sprite] <<= 1;
-            self.spr_shift_count[sprite] -= 1;
+            // Output the current MSB, then advance one sprite pixel.
+            if superhires {
+                self.spr_output_stage[sprite] = self.shift_sprite_code(sprite);
+            }
+            self.spr_current_code[sprite] = self.shift_sprite_code(sprite);
         }
         // Retain the legacy snapshot history, without a second output tick.
         if self.max_bitplanes == 8 {
@@ -2502,10 +2529,12 @@ impl DeniseOcs {
         let mut sprite_pixels = [None; 4];
         let mut sprite_masks = [0; 4];
         let mut any_sprite = false;
+        let superhires_sprites = !lisa && self.superhires_sprites();
+        let second_codes = self.spr_current_code;
         let sprite_samples = match (lisa, sprites_quiet) {
             (true, true) => 0,
             (true, false) => 4,
-            (false, _) => 1,
+            (false, _) => 1 + usize::from(superhires_sprites),
         };
         let codes = (sprites_carry_on && !sprites_quiet)
             .then(|| self.step_lisa_sprite_tick(spr_beam_x, sprite_sample_period));
@@ -2523,6 +2552,12 @@ impl DeniseOcs {
                     spr_beam_y,
                     sprite_sample_period,
                 );
+            } else if superhires_sprites {
+                self.spr_current_code = if i == 0 {
+                    self.spr_output_stage
+                } else {
+                    second_codes
+                };
             }
             // A sprite pixel and a collision both need a non-zero code.
             if self.spr_current_code != [0; 8]
@@ -2533,7 +2568,7 @@ impl DeniseOcs {
                 any_sprite = true;
             }
         }
-        if !lisa {
+        if !lisa && !superhires_sprites {
             sprite_pixels[1] = sprite_pixels[0];
             sprite_masks[1] = sprite_masks[0];
         }
@@ -2589,7 +2624,13 @@ impl DeniseOcs {
                 i * usize::from(source_pixels_per_fb_pixel)
                     / usize::from(output_samples_per_fb_pixel)
             };
-            let sprite = if lisa { i } else { 0 };
+            let sprite = if lisa {
+                i
+            } else if superhires_sprites {
+                i / 2
+            } else {
+                0
+            };
             // Equal inputs give equal colours, and latch the same collisions.
             if i != 0
                 && sprite_pixels[sprite] == sprite_pixels[previous_sprite]
