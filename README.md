@@ -93,10 +93,6 @@ was last checked against it on 10 December 2026.
   vertical window of their own, and the playfield output is gated on
   Agnus's.
   ([emu198x#2494](https://github.com/emu198x/emu198x/issues/2494))
-- **Super-hires on ECS paints separate 16-pixel chunks.** Hardware draws
-  solid bars. The issue points at the OCS crate honouring the super-hires
-  bit only on AGA.
-  ([emu198x#2498](https://github.com/emu198x/emu198x/issues/2498))
 - **The playfield-to-playfield collision bit is set outside the display
   window.** Hardware detects collisions only inside it.
   ([emu198x#2504](https://github.com/emu198x/emu198x/issues/2504))
@@ -108,13 +104,17 @@ These are places where I don't know that the crates are right.
 - **HAM with dual playfield, and one priority case, on AGA.** The OCS and ECS
   behaviour is fixed against vAmigaTS and A500 photos. Lisa decodes HAM in
   its own resolver, and I have read no A1200 evidence for these cases.
+- **Super-hires with dual playfield or HAM on ECS.** The Hardware Reference
+  Manual allows dual playfield there and rules HAM out, without giving the
+  colour registers either one uses. Super Denise keeps the ordinary lookup.
 - **Reference emulators stand in for hardware in several AGA tests.** See the
   table above. Where a test follows WinUAE, FS-UAE or Minimig, it shows the
   crate agrees with them, not with a real Lisa.
 
 ## Not modelled
 
-Nothing is recorded as deliberately left out.
+Super Denise can place a sprite on 70 ns steps in super-hires (SPRxCTL bit 4).
+The ECS crate places every sprite on a whole lores pixel.
 
 ## Reporting a difference from real hardware
 

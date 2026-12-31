@@ -1392,7 +1392,10 @@ impl DeniseOcs {
         } else {
             15
         };
-        let resolution = if self.max_bitplanes == 8 && self.bplcon0 & 0x0040 != 0 {
+        // Super-hires shifts a word out in four lores pixels on Super Denise
+        // as on Lisa, so the comparator has to match every four. Only those
+        // chips hold bit 6: `write_bplcon0` drops it on the 8362.
+        let resolution = if self.bplcon0 & 0x0040 != 0 {
             2
         } else {
             u8::from(self.bplcon0 & 0x8000 != 0)
