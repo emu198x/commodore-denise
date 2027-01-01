@@ -362,8 +362,8 @@ pub trait DeniseChip:
 
     /// Advance display-side custom-register propagation by one master/4 tick.
     ///
-    /// OCS has no additional selector or comparator stages. ECS Super Denise
-    /// and AGA Lisa override this hook for their normal-stage output controls.
+    /// OCS Denise holds its scroll comparators back from a BPLCON1 write. ECS
+    /// Super Denise and AGA Lisa have normal-stage output controls too.
     fn advance_register_output_pipeline(&mut self) {}
 
     /// Horizontal blanking for the coming output tick, from the Agnus
@@ -430,6 +430,9 @@ impl DeniseChip for DeniseOcs {
         _registers: BlankingRegisters,
         out: &mut [u32],
     ) -> (usize, bool) {
+        if self.held_scroll().is_some() {
+            return (0, false);
+        }
         let limit = (out.len() / 2).min(Self::fixed_hblank_ticks_until_edge(run.beam_x));
         Self::output_steady_run(self, |chip| chip, run, &mut out[..limit * 2]);
         (limit, self.fixed_hblank_active())
@@ -442,7 +445,13 @@ impl DeniseChip for DeniseOcs {
         DeniseOcs::new()
     }
     fn write_word(&mut self, offset: u16, val: u16) {
-        self.write_word(offset, val);
+        match offset {
+            0x102 => self.write_bplcon1_through_output_stage(val),
+            _ => self.write_word(offset, val),
+        }
+    }
+    fn advance_register_output_pipeline(&mut self) {
+        self.advance_held_scroll();
     }
     fn load_bitplane(&mut self, idx: usize, val: u16) {
         self.load_bitplane(idx, val);

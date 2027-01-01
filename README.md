@@ -70,10 +70,12 @@ of hardware.
 | Collision latch with BP7 and BP8 (AGA) | Truth tables from Minimig and WinUAE |
 | Dual-playfield offsets (AGA) | WinUAE and Minimig lookup tables |
 | Mid-line scroll (AGA) | FS-UAE |
+| Mid-line scroll (OCS) | An A500 photograph of vAmigaTS `BPLCON1/timing1` |
 | Sprite clocks (AGA) | A neutral A1200 DMA probe |
 | Border sprites, register stages, bitplane XOR timing (AGA) | No source named in the test header |
 
-No test here compares the crates with a recording from a real Amiga.
+No test here compares the crates pixel by pixel with a recording from a real
+Amiga. Where a photograph is named, I read the timing off it by eye.
 
 ## Known accuracy bugs
 
@@ -84,9 +86,8 @@ was last checked against it on 10 December 2026.
 
 - **The picture moves with DDFSTRT in 4-pixel steps instead of 16.** When
   DDFSTRT is not a multiple of 8, the picture starts at the exact DDFSTRT.
-  Hardware keeps it on a 16-pixel grid. A BPLCON1 write in mid-line taking
-  effect about 9 colour clocks early is probably the same cause, but a photo
-  has not confirmed it. Photographs of real hardware confirm the grid.
+  Hardware keeps it on a 16-pixel grid. Photographs of real hardware confirm
+  the grid.
   ([emu198x#2489](https://github.com/emu198x/emu198x/issues/2489))
 - **Bitplane data the Copper writes outside the vertical window is not
   shown.** Hardware draws it. The issue notes that OCS and ECS Denise have no
@@ -107,6 +108,10 @@ These are places where I don't know that the crates are right.
 - **Super-hires with dual playfield or HAM on ECS.** The Hardware Reference
   Manual allows dual playfield there and rules HAM out, without giving the
   colour registers either one uses. Super Denise keeps the ordinary lookup.
+- **When Super Denise sees a BPLCON1 write.** OCS Denise and Lisa both apply
+  it three lores pixels later, which photographs confirm. Here Super Denise
+  applies it at once, because I have no photograph of one.
+  ([emu198x#2687](https://github.com/emu198x/emu198x/issues/2687))
 - **Reference emulators stand in for hardware in several AGA tests.** See the
   table above. Where a test follows WinUAE, FS-UAE or Minimig, it shows the
   crate agrees with them, not with a real Lisa.

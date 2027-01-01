@@ -117,6 +117,9 @@ fn check<C: DeniseChip>(board: &Board<C>, new: fn() -> C, seed: u64) -> [usize; 
                 let sprite = random.next() as usize % 8;
                 chip.write_sprite_pos(sprite, random.word());
             }
+            if random.one_in(60) {
+                chip.write_word(0x102, random.word());
+            }
             routed ^= random.one_in(60);
             let run = SteadyRun {
                 beam_x: x,
