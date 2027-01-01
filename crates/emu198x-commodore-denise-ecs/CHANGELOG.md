@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ecs-v0.2.3...emu198x-commodore-denise-ecs-v0.2.4) - 2027-01-01
+
+### Fixed
+
+- finish a word on screen after BPLCON0 drops its bitplane
+- *(ocs)* apply a mid-line scroll change three pixels later, as an A500 does
+
 ## [0.2.3](https://github.com/emu198x/commodore-denise/compare/emu198x-commodore-denise-ecs-v0.2.2...emu198x-commodore-denise-ecs-v0.2.3) - 2026-12-31
 
 ### Fixed
