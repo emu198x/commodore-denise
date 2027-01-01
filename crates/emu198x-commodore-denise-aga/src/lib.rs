@@ -1308,6 +1308,10 @@ impl DeniseChip for DeniseAga {
         self.bitplane_fmode_visible = self.bitplane_fmode_pipeline[0];
         self.bitplane_fmode_pipeline[0] = self.bitplane_fmode_pipeline[1];
         self.bitplane_fmode_pipeline[1] = self.bitplane_fmode_input;
+        if self.inner.as_inner().bplcon0 != self.bplcon0_pipeline[0] {
+            let next = self.bplcon0_pipeline[0];
+            self.inner.as_inner_mut().finish_words_before(next);
+        }
         // The existing ECS selector stage samples the raw input, while
         // the serializer consumes the copy leaving this same normal stage.
         self.inner.as_inner_mut().bplcon0 = self.bplcon0_input;

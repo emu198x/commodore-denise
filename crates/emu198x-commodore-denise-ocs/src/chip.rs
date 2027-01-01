@@ -94,6 +94,15 @@ pub struct DeniseOcs {
     /// ([`DeniseOcs::held_scroll`]), so that the chip's own layout holds.
     #[serde(skip)]
     held_scroll: Option<(u16, u8)>,
+    /// How many planes the shifters still serve because BPLCON0 dropped some
+    /// of them during a word. A save carries this separately
+    /// ([`DeniseOcs::unfinished_word`]), so that the chip's own layout holds.
+    #[serde(skip)]
+    finishing_planes: u8,
+    /// Output ticks for which the 8362 still shifts two bits for each lores
+    /// pixel, after BPLCON0 left hires.
+    #[serde(skip)]
+    hires_clock_ticks: u8,
     /// Lisa normal-stage scroll selector; the register mirror stays immediate.
     pub bitplane_scroll_selector: u16,
     pub bplcon2: u16,
@@ -233,6 +242,71 @@ impl DeniseOcs {
         }
     }
 
+    /// How many planes the shifters serve: those BPLCON0 selects, and those it
+    /// has dropped that still have part of a word to show.
+    fn shifting_planes(&self) -> usize {
+        self.num_bitplanes().max(usize::from(self.finishing_planes))
+    }
+
+    /// The planes whose bits the collision logic sees.
+    fn planes_compared(&self) -> u8 {
+        if self.finishing_planes == 0 {
+            0xFF
+        } else {
+            ((1u16 << self.num_bitplanes()) - 1) as u8
+        }
+    }
+
+    /// Before BPLCON0 becomes `next`, keep any planes it drops in the shifters
+    /// until their words run out. BPU chooses which planes are copied from the
+    /// holding registers; it does not stop a word already copied.
+    /// `tests/plane_drop.rs` has the evidence.
+    pub fn finish_words_before(&mut self, next: u16) {
+        let planes = self.num_bitplanes();
+        let current = std::mem::replace(&mut self.bplcon0, next);
+        if self.num_bitplanes() < planes && self.shift_count != 0 {
+            self.finishing_planes = self.finishing_planes.max(planes as u8);
+        }
+        self.bplcon0 = current;
+    }
+
+    /// Write BPLCON0 on an 8362, whose serial clock leaves hires one colour
+    /// clock after its output does.
+    pub(crate) fn write_bplcon0_during_a_word(&mut self, value: u16) {
+        self.finish_words_before(value);
+        let was_hires = self.bplcon0 & 0x8000 != 0;
+        self.write_bplcon0(value);
+        if value & 0x8000 != 0 {
+            self.hires_clock_ticks = 0;
+        } else if was_hires {
+            self.hires_clock_ticks = 2;
+        }
+    }
+
+    /// Whether the serial clock is still at the hires rate under lores output.
+    pub(crate) const fn hires_clock_lingers(&self) -> bool {
+        self.hires_clock_ticks != 0
+    }
+
+    /// Count one output tick towards the serial clock leaving hires.
+    pub(crate) fn advance_serial_clock_stage(&mut self) {
+        self.hires_clock_ticks = self.hires_clock_ticks.saturating_sub(1);
+    }
+
+    /// The planes still finishing a word and the output ticks left at the hires
+    /// clock, for a save to carry.
+    #[must_use]
+    pub const fn unfinished_word(&self) -> (u8, u8) {
+        (self.finishing_planes, self.hires_clock_ticks)
+    }
+
+    /// Restore what [`Self::unfinished_word`] gave. `(0, 0)` suits a save made
+    /// before the chip kept either.
+    pub fn set_unfinished_word(&mut self, (planes, hires_ticks): (u8, u8)) {
+        self.finishing_planes = planes.min(self.max_bitplanes);
+        self.hires_clock_ticks = hires_ticks.min(2);
+    }
+
     /// Create a new Denise in its power-on state.
     pub fn new() -> Self {
         Self {
@@ -259,6 +333,8 @@ impl DeniseOcs {
             bplcon0: 0,
             bplcon1: 0,
             held_scroll: None,
+            finishing_planes: 0,
+            hires_clock_ticks: 0,
             bitplane_scroll_selector: 0,
             bplcon2: 0,
             bitplane_fmode: 0,
@@ -609,6 +685,7 @@ impl DeniseOcs {
     /// line's first BPL1DAT arrival, and sets `bpl_scroll_pending_line` for
     /// the legacy `trigger_shift_load()` path used by unit tests.
     pub fn begin_beam_line(&mut self) {
+        self.finishing_planes = 0;
         self.bpl_scroll_pending_line = true;
         self.bpl_prev_data = [0; 8];
         self.bitplane_output_stage = [[(0, 0, 0, 0); 16]; 32];
@@ -1200,8 +1277,17 @@ impl DeniseOcs {
     /// CLXCON to ask for clear planes, which only the border and the lines
     /// with the bitplanes off could supply. Photographs of an A500, A500+ and
     /// A1200 show CLXDAT bit 0 clear.
+    ///
+    /// A plane BPLCON0 has dropped compares as clear while its last word is
+    /// still on screen. An A500 photograph of `sprcoll8` has both the whole
+    /// word and CLXDAT bit 0 set, which here only the dropped plane can supply.
+    /// No photograph shows that this is the chip's reason.
     fn latch_collisions(&mut self, window_open: bool, plane_bits_mask: u8, sprite_groups: u8) {
-        let plane_bits_mask = if window_open { plane_bits_mask } else { 0 };
+        let plane_bits_mask = if window_open {
+            plane_bits_mask & self.planes_compared()
+        } else {
+            0
+        };
         let playfield_shown = window_open && self.sprite_bpl1dat_enabled;
         if sprite_groups == 0 {
             // Without a sprite only the playfield-to-playfield bit can be
@@ -1462,7 +1548,7 @@ impl DeniseOcs {
         let resolution = if self.bplcon0 & 0x0040 != 0 {
             2
         } else {
-            u8::from(self.bplcon0 & 0x8000 != 0)
+            u8::from(self.bplcon0 & 0x8000 != 0 || self.hires_clock_lingers())
         };
         fetch_mask >> resolution
     }
@@ -1491,6 +1577,9 @@ impl DeniseOcs {
     fn commit_pending_shift_load_group(&mut self, odd_planes: bool) {
         self.restart_lisa_serial_group(odd_planes);
         let num_bpl = self.num_bitplanes();
+        if self.max_bitplanes == 8 && self.shifting_planes() > num_bpl {
+            self.hold_lisa_planes_through_copy(num_bpl, odd_planes);
+        }
         for plane in 0..num_bpl {
             let plane_is_odd_numbered = plane % 2 == 0; // plane 0 => BPL1
             if plane_is_odd_numbered != odd_planes {
@@ -1518,6 +1607,23 @@ impl DeniseOcs {
             } else {
                 self.load_fifo_tail(plane);
             }
+        }
+    }
+
+    /// Lisa's copy strobe takes the place of a shift in every plane, so a plane
+    /// it does not copy shows its last bit for one more pixel.
+    fn hold_lisa_planes_through_copy(&mut self, first: usize, odd_planes: bool) {
+        for plane in first..self.shifting_planes() {
+            if (plane % 2 == 0) != odd_planes || !(1..16).contains(&self.bpl_shift_count[plane]) {
+                continue;
+            }
+            // The restarted serial clock shifts at once. Put the bit back.
+            let bit = self.bitplane_serial_sample.3 >> plane & 1;
+            self.bpl_shift[plane] = self.bpl_shift[plane] >> 1 | u16::from(bit) << 15;
+            let tap = if self.bitplane_fmode & 3 == 0 { 15 } else { 31 };
+            let below = self.bpl_shift_32[plane] >> 1 & ((1 << tap) - 1);
+            self.bpl_shift_32[plane] = below | u32::from(bit) << tap;
+            self.bpl_shift_count[plane] += 1;
         }
     }
 
@@ -1740,7 +1846,7 @@ impl DeniseOcs {
             self.shift_count = 0;
             return (0, 0, 0, 0);
         }
-        let shown = planes & ((1u16 << self.num_bitplanes()) - 1) as u8;
+        let shown = planes & ((1u16 << self.shifting_planes()) - 1) as u8;
         // One for each plane that shifts now. A 16-bit register that has run
         // out stops; Lisa's 32-bit register keeps shifting.
         let mut step = [0u8; 8];
@@ -1934,7 +2040,7 @@ impl DeniseOcs {
             return None;
         }
         let lisa_32 = self.bitplane_fmode & 3 != 3;
-        let shown = self.num_bitplanes();
+        let shown = self.shifting_planes();
         let mut count = 16;
         for plane in 0..shown {
             match self.bpl_shift_count[plane] {
@@ -2241,7 +2347,8 @@ impl DeniseOcs {
             // honoring BPLCON1 odd/even horizontal delay.
             //
             // BPLCON0 BPU=0 means "no bitplanes displayed" (Hardware
-            // Reference Manual). Real Denise outputs COLOR00 only — see
+            // Reference Manual), once a word already in the shifters has
+            // run out. Real Denise then outputs COLOR00 only — see
             // WinUAE `drawing.cpp::getlinetype()`, which classifies the
             // line as `LINETYPE_BORDER` when `GET_PLANES(bplcon0) == 0`.
             // The fallback below only fires when BPLCON0 has never been
@@ -2252,7 +2359,7 @@ impl DeniseOcs {
             // takes the spec-correct path and BPU=0 blanks the playfield.
             //
             // See `knowledge/decisions/amiga-denise-bpu-zero-rendering.md`.
-            let mut num_bpl = self.num_bitplanes();
+            let mut num_bpl = self.shifting_planes();
             if num_bpl == 0 && self.bplcon0 == 0 {
                 // Legacy unit-test compatibility: BPLCON0 has never been
                 // touched, so treat any seeded shift state as the active
@@ -2545,7 +2652,11 @@ impl DeniseOcs {
                     load_may_be_due,
                 )
             } else {
-                self.shift_one_playfield_render_sample(hires)
+                let sample = self.shift_one_playfield_render_sample(hires);
+                if self.hires_clock_lingers() {
+                    self.shift_one_playfield_render_sample(hires);
+                }
+                sample
             };
             let (raw, pf1, pf2, mask) = current;
             quad_samples[index] = (raw, pf1, pf2);

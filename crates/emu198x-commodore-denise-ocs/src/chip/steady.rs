@@ -207,7 +207,7 @@ impl DeniseOcs {
         if self.shift_count == 0 {
             return;
         }
-        for plane in 0..self.num_bitplanes() {
+        for plane in 0..self.shifting_planes() {
             let count = &mut self.bpl_shift_count[plane];
             let steps = out.len().min(usize::from(*count));
             let mut word = self.bpl_shift[plane];

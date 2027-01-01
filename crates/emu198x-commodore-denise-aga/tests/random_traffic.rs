@@ -16,6 +16,9 @@
 //!
 //! One of OCS Denise's was re-recorded when its comparators began to see a
 //! BPLCON1 write three ticks late (emu198x/emu198x#2687).
+//!
+//! One each of Lisa's and OCS Denise's was re-recorded when a word began to
+//! finish after BPLCON0 dropped its plane (emu198x/emu198x#2815).
 
 use emu198x_commodore_denise_aga::DeniseAga;
 use emu198x_commodore_denise_ecs::DeniseEcs;
@@ -28,7 +31,7 @@ const LISA: [u64; 8] = [
     0x7608_A22B_18EE_52F4,
     0x1FA1_6BA1_3E0B_0294,
     0xC71D_1A5C_1650_F785,
-    0x4F8C_F68F_3897_9660,
+    0x5D51_3716_834E_FD1D,
     0x34FF_1FF0_E813_1BDB,
 ];
 
@@ -50,7 +53,7 @@ const OCS_DENISE: [u64; 8] = [
     0x53EC_FC2C_3FFE_FAF1,
     0x3422_8B29_6A95_2F9C,
     0x5B0C_DD77_3F8A_4002,
-    0x8B7D_8C6B_8933_4E01,
+    0xFEEC_07ED_C015_90F1,
     0x50D1_FC8B_5EEE_02EC,
 ];
 
