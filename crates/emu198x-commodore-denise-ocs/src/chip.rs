@@ -89,6 +89,11 @@ pub struct DeniseOcs {
     bpl_scroll_pending_line: bool,
     pub bplcon0: u16,
     pub bplcon1: u16,
+    /// The scroll the 8362's copy comparators still use after a BPLCON1 write,
+    /// and for how many more output ticks. A save carries it separately
+    /// ([`DeniseOcs::held_scroll`]), so that the chip's own layout holds.
+    #[serde(skip)]
+    held_scroll: Option<(u16, u8)>,
     /// Lisa normal-stage scroll selector; the register mirror stays immediate.
     pub bitplane_scroll_selector: u16,
     pub bplcon2: u16,
@@ -253,6 +258,7 @@ impl DeniseOcs {
             bpl_scroll_pending_line: true,
             bplcon0: 0,
             bplcon1: 0,
+            held_scroll: None,
             bitplane_scroll_selector: 0,
             bplcon2: 0,
             bitplane_fmode: 0,
@@ -375,6 +381,37 @@ impl DeniseOcs {
     pub(crate) fn write_bplcon0(&mut self, value: u16) {
         // Bit 6 is unused on the 8362. SHRES was added in Super Denise.
         self.bplcon0 = value & !0x0040;
+    }
+
+    /// Write BPLCON1 on an 8362: the copy comparators see it three output
+    /// ticks later, as Lisa's do. `tests/midline_scroll.rs` has the evidence.
+    pub(crate) fn write_bplcon1_through_output_stage(&mut self, value: u16) {
+        // The custom bus can't write twice within three ticks.
+        if self.held_scroll.is_none() && value != self.bplcon1 {
+            self.held_scroll = Some((self.bplcon1, 3));
+        }
+        self.write_word(0x102, value);
+    }
+
+    /// Count one output tick towards a BPLCON1 write reaching the comparators.
+    pub(crate) fn advance_held_scroll(&mut self) {
+        self.held_scroll = match self.held_scroll {
+            Some((scroll, ticks)) if ticks > 1 => Some((scroll, ticks - 1)),
+            _ => None,
+        };
+    }
+
+    /// The scroll still in use after a BPLCON1 write, and for how many more
+    /// output ticks, for a save to carry.
+    #[must_use]
+    pub const fn held_scroll(&self) -> Option<(u16, u8)> {
+        self.held_scroll
+    }
+
+    /// Restore what [`Self::held_scroll`] gave. `None` suits a save made
+    /// before the stage existed: BPLCON1 then took effect at once.
+    pub const fn set_held_scroll(&mut self, held: Option<(u16, u8)>) {
+        self.held_scroll = held;
     }
 
     /// Convert 12-bit RGB (Amiga OCS) to 24-bit RGB (0x00RRGGBB).
@@ -1434,7 +1471,7 @@ impl DeniseOcs {
         let bplcon1 = if self.max_bitplanes == 8 {
             self.bitplane_scroll_selector
         } else {
-            self.bplcon1
+            self.held_scroll.map_or(self.bplcon1, |(scroll, _)| scroll)
         };
         let hires = (self.bplcon0 & 0x8000) != 0;
         let mask = self.bitplane_scroll_mask();

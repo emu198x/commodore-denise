@@ -13,6 +13,9 @@
 //! four lores pixels and to pair its colours (emu198x/emu198x#2498), and again
 //! when its sprites took their super-hires width. With BPLCON0 bit 6 held clear,
 //! the traffic gave the same output as before both times.
+//!
+//! One of OCS Denise's was re-recorded when its comparators began to see a
+//! BPLCON1 write three ticks late (emu198x/emu198x#2687).
 
 use emu198x_commodore_denise_aga::DeniseAga;
 use emu198x_commodore_denise_ecs::DeniseEcs;
@@ -47,7 +50,7 @@ const OCS_DENISE: [u64; 8] = [
     0x53EC_FC2C_3FFE_FAF1,
     0x3422_8B29_6A95_2F9C,
     0x5B0C_DD77_3F8A_4002,
-    0x77C0_F5B0_070D_1F02,
+    0x8B7D_8C6B_8933_4E01,
     0x50D1_FC8B_5EEE_02EC,
 ];
 
