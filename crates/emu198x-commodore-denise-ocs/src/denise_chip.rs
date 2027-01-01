@@ -362,8 +362,9 @@ pub trait DeniseChip:
 
     /// Advance display-side custom-register propagation by one master/4 tick.
     ///
-    /// OCS Denise holds its scroll comparators back from a BPLCON1 write. ECS
-    /// Super Denise and AGA Lisa have normal-stage output controls too.
+    /// OCS Denise holds its scroll comparators back from a BPLCON1 write, and
+    /// its serial clock back from a BPLCON0 write. ECS Super Denise and AGA
+    /// Lisa have normal-stage output controls too.
     fn advance_register_output_pipeline(&mut self) {}
 
     /// Horizontal blanking for the coming output tick, from the Agnus
@@ -430,7 +431,7 @@ impl DeniseChip for DeniseOcs {
         _registers: BlankingRegisters,
         out: &mut [u32],
     ) -> (usize, bool) {
-        if self.held_scroll().is_some() {
+        if self.held_scroll().is_some() || self.hires_clock_lingers() {
             return (0, false);
         }
         let limit = (out.len() / 2).min(Self::fixed_hblank_ticks_until_edge(run.beam_x));
@@ -446,12 +447,14 @@ impl DeniseChip for DeniseOcs {
     }
     fn write_word(&mut self, offset: u16, val: u16) {
         match offset {
+            0x100 => self.write_bplcon0_during_a_word(val),
             0x102 => self.write_bplcon1_through_output_stage(val),
             _ => self.write_word(offset, val),
         }
     }
     fn advance_register_output_pipeline(&mut self) {
         self.advance_held_scroll();
+        self.advance_serial_clock_stage();
     }
     fn load_bitplane(&mut self, idx: usize, val: u16) {
         self.load_bitplane(idx, val);
@@ -549,7 +552,7 @@ impl DeniseChip for DeniseOcs {
         self.bplcon0
     }
     fn set_bplcon0(&mut self, v: u16) {
-        self.write_bplcon0(v);
+        self.write_bplcon0_during_a_word(v);
     }
     fn set_interlace_active(&mut self, v: bool) {
         self.interlace_active = v;

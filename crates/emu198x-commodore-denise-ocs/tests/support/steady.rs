@@ -120,6 +120,9 @@ fn check<C: DeniseChip>(board: &Board<C>, new: fn() -> C, seed: u64) -> [usize; 
             if random.one_in(60) {
                 chip.write_word(0x102, random.word());
             }
+            if random.one_in(60) {
+                chip.set_bplcon0(random.word() & 0xF000 | 0x0200);
+            }
             routed ^= random.one_in(60);
             let run = SteadyRun {
                 beam_x: x,

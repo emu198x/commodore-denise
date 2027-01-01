@@ -71,11 +71,12 @@ of hardware.
 | Dual-playfield offsets (AGA) | WinUAE and Minimig lookup tables |
 | Mid-line scroll (AGA) | FS-UAE |
 | Mid-line scroll (OCS) | An A500 photograph of vAmigaTS `BPLCON1/timing1` |
+| A word whose plane BPLCON0 drops (OCS, AGA) | A500 and A1200 photographs of vAmigaTS `Agnus/DDF/DDF` and `bplcon_rmb` |
 | Sprite clocks (AGA) | A neutral A1200 DMA probe |
 | Border sprites, register stages, bitplane XOR timing (AGA) | No source named in the test header |
 
 No test here compares the crates pixel by pixel with a recording from a real
-Amiga. Where a photograph is named, I read the timing off it by eye.
+Amiga. Where photographs are named, I read the timing off them by eye.
 
 ## Known accuracy bugs
 
@@ -112,6 +113,25 @@ These are places where I don't know that the crates are right.
   it three lores pixels later, which photographs confirm. Here Super Denise
   applies it at once, because I have no photograph of one.
   ([emu198x#2687](https://github.com/emu198x/emu198x/issues/2687))
+- **Changing resolution in mid-line on OCS.** After hires gives way to lores,
+  the shifter keeps the hires rate for one colour clock, as A500 photographs
+  show. They also show the lores output starting one colour clock earlier than
+  an Emu198x board presents the write, and the shifter keeping the lores rate
+  for about three lores pixels after a change to hires. Neither is modelled.
+  ([emu198x#2815](https://github.com/emu198x/emu198x/issues/2815))
+- **When a changed plane count reaches the copy on OCS.** In vAmigaTS
+  `bplcon_rmb`, an A500 photograph has the step at each edge three scroll
+  positions later than an Emu198x A500 does, so the count takes effect about
+  three lores pixels too early here. Lisa's steps match an A1200 photograph.
+  ([emu198x#2815](https://github.com/emu198x/emu198x/issues/2815))
+- **Collisions while a dropped plane finishes its word.** An A500 photograph
+  of vAmigaTS `sprcoll8` shows the whole word and CLXDAT bit 0 set. The crates
+  get both by comparing the dropped plane as clear. I don't know that this is
+  why the real chip sets the bit.
+- **Dropping a plane in mid-word on Super Denise.** OCS Denise and Lisa finish
+  a word already in the shifters. Super Denise blanks at once here, because I
+  have no photograph of one.
+  ([emu198x#2815](https://github.com/emu198x/emu198x/issues/2815))
 - **Reference emulators stand in for hardware in several AGA tests.** See the
   table above. Where a test follows WinUAE, FS-UAE or Minimig, it shows the
   crate agrees with them, not with a real Lisa.
